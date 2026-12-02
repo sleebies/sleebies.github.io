@@ -327,3 +327,4 @@ body.mp-away #mp-bar { display: none; }
 .watch video { width: 100%; max-height: 75vh; background: #000; display: block; }
 .profile dd.nodata { color: #666; }
 .profile .portrait.pixel { image-rendering: pixelated; }
+.links .nodata { color: #666; font-size: 1rem; }

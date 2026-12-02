@@ -26,7 +26,7 @@ jobs:
           python3 build-lists.py
           mkdir _site
           cp *.html *.css *.js _site/
-          cp -r slideshow souls images photos _site/
+          cp -r slideshow souls locations images photos _site/
           # Neocities sends no cache rules, so browsers keep old copies for a while.
           # Tag every page and its local scripts/styles with this build so they refresh.
           V=${GITHUB_SHA::8}
