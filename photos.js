@@ -1,5 +1,6 @@
 // Built automatically from the photos folder, no need to edit by hand.
 const PHOTOS = [
+  "apophrite.png",
   "chloe.png",
   "gmod-signal-logo.png",
   "hicj.png",
