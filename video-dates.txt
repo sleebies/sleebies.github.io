@@ -6,3 +6,7 @@ real_shep_dance.mp4 = 2026-10-03
 ts_bside_tease.mp4 = 2026-04-17
 ts_bside_tease_2.mp4 = 2026-04-23
 ts_bside_tease_3.mp4 = 2026-05-14
+elster_edit_ntsc.mp4 = 2026-06-12
+illuminum_footage_ntsc.mp4 = 2026-07-11
+kill_someone_ntsc.mp4 = 2026-12-06
+screaming_mv_ntsc.mp4 = 2026-10-17
