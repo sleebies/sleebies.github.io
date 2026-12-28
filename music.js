@@ -16,6 +16,10 @@
   var script = document.currentScript;
   var SITE_ROOT = new URL('.', script.src).href;
 
+  // Holiday looks (holidays.js) ride along on every page that has the player.
+  // document.write makes the page wait for it, so the text never flashes white first.
+  document.write('<script src="' + SITE_ROOT + 'holidays.js' + new URL(script.src).search + '"><\/script>');
+
   /* ---------- stay fresh after a deploy ----------
    * Neocities sends no cache rules, so a browser can keep showing an old copy
    * of a page for a while. Each deploy writes version.txt and tags every page
