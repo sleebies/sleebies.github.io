@@ -17,7 +17,7 @@
 
   // Halloween visitors, in images/halloween. A missing file is just skipped.
   var SKELETON = 'skeleton.webp';   // runs across the screen, green screen already cut out
-  var SKELETON_FACES = 'right';     // which way it runs in the file
+  var SKELETON_FACES = 'left';     // which way it runs in the file
   var SKELETON_EVERY = [30, 90];    // seconds
   var GHOST = 'ghost.webp';         // fades in and out somewhere random
   var GHOST_EVERY = [20, 60];       // seconds
@@ -158,8 +158,8 @@
       var flip = toRight === (SKELETON_FACES === 'right') ? '' : ' scaleX(-1)';
       var from = 'translateX(' + (toRight ? here : there) + 'px)' + flip;
       var to = 'translateX(' + (toRight ? there : here) + 'px)' + flip;
-      // same running speed on any screen, but never a blink-and-miss-it on a phone
-      return img.animate({ transform: [from, to] }, { duration: Math.max(3500, (there - here) / 0.35), fill: 'both' });
+      // about one and a half of his own heights a second, but never a blink-and-miss-it on a phone
+      return img.animate({ transform: [from, to] }, { duration: Math.max(2800, (there - here) / (img.offsetHeight * 1.5) * 1000), fill: 'both' });
     });
   }
 

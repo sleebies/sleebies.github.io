@@ -341,7 +341,7 @@ body.mp-away #mp-bar { display: none; }
 #hd-fireworks { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
 .hd-skeleton, .hd-ghost { position: fixed; left: 0; pointer-events: none; z-index: 109; }
 .hd-skeleton { bottom: 0; height: min(60vh, 90vw); }
-.hd-ghost { height: min(45vh, 70vw); opacity: 0; mix-blend-mode: screen; }   /* screen hides its black background */
+.hd-ghost { height: min(60vh, 85vw); opacity: 0; }
 
 /* christmas: red and green */
 h1 span { font-family: inherit; }
