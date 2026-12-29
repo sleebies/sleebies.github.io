@@ -20,6 +20,17 @@
   // document.write makes the page wait for it, so the text never flashes white first.
   document.write('<script src="' + SITE_ROOT + 'holidays.js' + new URL(script.src).search + '"><\/script>');
 
+  // Tab icon. Set here so every page has it, including new soul pages.
+  // To change it, swap the icon-*.png files in the images folder.
+  [16, 32, 48, 180].forEach(function (size) {
+    var icon = document.createElement('link');
+    icon.rel = size === 180 ? 'apple-touch-icon' : 'icon';
+    icon.type = 'image/png';
+    icon.setAttribute('sizes', size + 'x' + size);
+    icon.href = SITE_ROOT + 'images/icon-' + size + '.png';
+    document.head.appendChild(icon);
+  });
+
   /* ---------- stay fresh after a deploy ----------
    * Neocities sends no cache rules, so a browser can keep showing an old copy
    * of a page for a while. Each deploy writes version.txt and tags every page
