@@ -446,6 +446,9 @@ h1 span { font-family: inherit; }
 [data-holiday=pride] #mp-bar input[type=range]::-webkit-slider-thumb { background: currentColor; }
 [data-holiday=pride] #mp-bar input[type=range]::-moz-range-thumb { background: currentColor; }
 
+/* pictures and videos: the gradient itself is in holidays.js (TINT) */
+[data-holiday=pride] :is(img, video:not(.vidpeek)) { filter: url(#hd-tint); }
+
 /* crimson's bubble: rainbow letters over black, in a rainbow frame */
 [data-holiday=pride] .bubble {
   background: var(--rainbow) 0 0 / var(--strip) 100%, linear-gradient(#000, #000);

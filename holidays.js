@@ -49,7 +49,12 @@
       return sessionStorage.getItem('holiday');
     } catch (e) { return DATES[asked] ? asked : ''; }
   }
-  var holiday = preview() || today();
+  // Inside the player's frame, wear whatever the player around it wears, so the two never disagree.
+  function around() {
+    try { return parent === window ? '' : parent.document.documentElement.getAttribute('data-holiday'); }
+    catch (e) { return ''; }
+  }
+  var holiday = around() || preview() || today();
   if (!DATES[holiday]) return;
   document.documentElement.setAttribute('data-holiday', holiday);
 
@@ -302,7 +307,7 @@
   }
 
   /* ---------- pride ---------- */
-  // Nearly all of it is in style.css. These are the two bits CSS can't reach.
+  // The text is in style.css. These are the bits CSS can't reach.
   var RAINBOW = ['#ff4040', '#ff9a2e', '#ffe135', '#3ddc5b', '#4d9bff', '#c06bff'];
 
   // The triangle logo's outline.
@@ -319,6 +324,59 @@
     });
     svg.insertBefore(fill, svg.firstChild);
     svg.querySelectorAll('.spin, polygon').forEach(function (el) { el.style.stroke = 'url(#hd-rainbow)'; });
+  }
+
+  // Pictures and videos: swag's paint.net recipe, a top to bottom gradient laid over
+  // the picture in Overlay mode. Black stays black and white stays white.
+  // The colours were measured off swag's own edit. [how far down, colour]
+  var TINT = [[0, '#080512'], [.07, '#3b1233'], [.14, '#801730'], [.21, '#ba2429'], [.28, '#d44020'],
+    [.35, '#cc800d'], [.42, '#a3c705'], [.49, '#7af214'], [.56, '#4ffa47'], [.63, '#2ef096'], [.7, '#2bdec9'],
+    [.77, '#52d6e0'], [.84, '#91cfeb'], [.91, '#d6d1f2'], [1, '#fff0fc']];
+  function rainbowPictures() {
+    // Draw the gradient. Each pixel picks its colour from a little above or below
+    // where it sits, which gives the same grain the paint.net one has.
+    var SIZE = 480, GRAIN = 0.09;
+    var c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = SIZE;
+    var fill = g.createLinearGradient(0, 0, 0, SIZE);
+    TINT.forEach(function (t) { fill.addColorStop(t[0], t[1]); });
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 1, SIZE);
+    var column = g.getImageData(0, 0, 1, SIZE).data, out = g.createImageData(SIZE, SIZE), px = out.data;
+    for (var i = 0; i < SIZE * SIZE; i++) {
+      var y = Math.floor(i / SIZE) + Math.round((Math.random() * 2 - 1) * GRAIN * SIZE);
+      y = Math.max(0, Math.min(SIZE - 1, y));
+      for (var k = 0; k < 4; k++) px[i * 4 + k] = column[y * 4 + k];
+    }
+    g.putImageData(out, 0, 0);
+    var box = document.createElement('div');
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    box.innerHTML = '<svg width="0" height="0"><filter id="hd-tint" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">' +
+      '<feImage preserveAspectRatio="none" result="strip" href="' + c.toDataURL() + '"/>' +
+      '<feBlend mode="overlay" in="strip" in2="SourceGraphic"/>' +
+      '<feComposite operator="in" in2="SourceGraphic"/></filter></svg>';   // see-through parts stay see-through
+    document.body.appendChild(box);
+
+    // Slideshow pictures sit in a box with empty space around them. Shrink each one to
+    // its real shape, so it gets the whole gradient and not just the middle.
+    var show = document.getElementById('slideshow');
+    if (!show) return;
+    function fit() {
+      var W = show.clientWidth, H = show.clientHeight;
+      show.querySelectorAll('img').forEach(function (img) {
+        if (!img.naturalWidth) return;
+        var k = Math.min(W / img.naturalWidth, H / img.naturalHeight);
+        var w = img.naturalWidth * k, h = img.naturalHeight * k;
+        img.style.width = w + 'px';
+        img.style.height = h + 'px';
+        img.style.left = (W - w) / 2 + 'px';
+        img.style.top = (H - h) / 2 + 'px';
+      });
+    }
+    show.addEventListener('load', fit, true);
+    window.addEventListener('resize', fit);
+    fit();
   }
 
   // The tab icon: the black parts turn rainbow and the white stays white.
@@ -351,7 +409,7 @@
       if (holiday === 'pride') rainbowIcon();
     } else {
       if (holiday === 'christmas') candyHeading();
-      if (holiday === 'pride') rainbowLogo();
+      if (holiday === 'pride') { rainbowLogo(); rainbowPictures(); }
       if (holiday === 'newyears') { greeting(); if (!watching() && !isPage('newyear')) fireworks(); }
     }
   });
