@@ -30,12 +30,6 @@
 
   var FIREWORKS_EVERY = [4, 14];    // seconds between volleys on new years
 
-  // The year on the home page rolls over like a zombies round, with its sound.
-  // YEAR_HIT is the second of the sound that lands on midnight.
-  // See it early: ?holiday=newyears&midnight=30 pretends midnight is 30 seconds away.
-  var YEAR_SOUND = 'https://sleebies.github.io/sounds/newyear/next-round.mp3';
-  var YEAR_HIT = 15.983;
-
   /* ---------- which holiday is it ---------- */
   function today() {
     var now = new Date(), n = (now.getMonth() + 1) * 100 + now.getDate();
@@ -239,93 +233,11 @@
     if (!h || !document.getElementById('slideshow')) return;   // home page only
     var p = document.createElement('p');
     p.className = 'hd-greeting';
-    p.textContent = 'happy new year';
+    var a = document.createElement('a');   // goes to the big year that rolls over at midnight
+    a.href = 'newyear.html';
+    a.textContent = 'happy new year';
+    p.appendChild(a);
     h.insertAdjacentElement('afterend', p);
-  }
-
-  // The colours are copied from the video, second by second:
-  //   1.5 - 4     red turns white
-  //   4 - 11.5    blinks out and back once a second, last seen at 11.5
-  //   12.5 - 14   the new year blinks in
-  //   14.25 - 16.5  white turns red
-  function year() {
-    var stage = document.querySelector('.stage');
-    if (!stage || !document.getElementById('slideshow')) return;   // home page only
-    var pretend = parseFloat(new URLSearchParams(location.search).get('midnight'));
-    var now = new Date(), midnight, next;
-    if (!isNaN(pretend)) {
-      midnight = Date.now() + pretend * 1000;
-      next = now.getFullYear() + 1;
-    } else {
-      next = now.getFullYear() + (now.getMonth() === 0 ? 0 : 1);   // in January it already happened
-      midnight = new Date(next, 0, 1).getTime();
-    }
-    var LENGTH = 24.6, p = document.createElement('p');
-    p.className = 'hd-year';
-    stage.appendChild(p);
-
-    // seconds into the video, going by the visitor's clock (below 0 = not yet)
-    function at() { return (Date.now() - midnight) / 1000 + YEAR_HIT; }
-    function clamp(n) { return Math.max(0, Math.min(1, n)); }
-
-    function look(t) {
-      var white = t < 9 ? clamp((t - 1.5) / 2.5) : 1 - clamp((t - 14.25) / 2.2);
-      var show = 1;
-      if (t > 4 && t < 14) show = t > 11.48 && t < 12.48 ? 0 : Math.abs((t + 0.5) % 1 - 0.5) * -2 + 1;
-      var c = Math.round(white * 255), text = String(t < 12 ? next - 1 : next);
-      if (p.textContent !== text) p.textContent = text;
-      p.style.color = 'rgb(255,' + c + ',' + c + ')';
-      p.style.opacity = show;
-    }
-    (function draw() {
-      var t = at();
-      look(t);
-      if (t < LENGTH) requestAnimationFrame(draw);
-    })();
-
-    /* the sound */
-    var ctx = null, vol = null, sound = null, loading = false, playing = false, ducked = false;
-    function volume() {   // follows the player's own volume and mute
-      try {
-        var slider = parent.document.getElementById('mp-volume'), music = parent.sleepyzAudio;
-        return music && music.muted ? 0 : slider ? slider.value / 100 : 0.7;
-      } catch (e) { return 0.7; }
-    }
-    function duck(on) {
-      if (ducked === on) return;
-      ducked = on;
-      parent.postMessage({ sleepyz: 'duck', on: on }, '*');
-    }
-    var timer = setInterval(function () {
-      var t = at();
-      if (t >= LENGTH) { duck(false); clearInterval(timer); return; }
-      if (t < -240) return;
-      if (!sound && !loading) {
-        loading = true;
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC || !window.fetch) { clearInterval(timer); return; }
-        ctx = ctx || new AC();
-        fetch(YEAR_SOUND).then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); })
-          .then(function (b) { return new Promise(function (ok, no) { ctx.decodeAudioData(b, ok, no); }); })
-          .then(function (b) { sound = b; })
-          .catch(function () { setTimeout(function () { loading = false; }, 3000); });   // try again
-      }
-      if (!sound) return;
-      // no sound until they've clicked "click to enter"; it picks up wherever the clock is by then
-      if (ctx.state !== 'running') { ctx.resume().catch(function () {}); return; }
-      if (!playing && t > -60) {
-        playing = true;
-        vol = ctx.createGain();
-        vol.connect(ctx.destination);
-        var s = ctx.createBufferSource();
-        s.buffer = sound;
-        s.connect(vol);
-        t = at();
-        s.start(ctx.currentTime + Math.max(0, -t), Math.max(0, t));
-      }
-      if (vol) vol.gain.value = volume();
-      if (playing && t > 2.4) duck(true);   // the first 4 seconds are silent, so the music fades out under them
-    }, 100);
   }
 
   function fireworks() {
@@ -395,7 +307,7 @@
       if (holiday === 'halloween') { lightning(); ghost(); skeleton(); }
     } else {
       if (holiday === 'christmas') candyHeading();
-      if (holiday === 'newyears') { greeting(); year(); if (!watching()) fireworks(); }
+      if (holiday === 'newyears') { greeting(); if (!watching() && !isPage('newyear')) fireworks(); }
     }
   });
 })();
