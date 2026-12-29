@@ -4,15 +4,16 @@
  * music.js loads this on every page, so new pages get it for free.
  * The colours are in style.css (look for "holidays").
  *
- * See one early: add ?holiday=christmas, ?holiday=halloween or ?holiday=newyears
- * to any address. It sticks for that tab until you use ?holiday=off.
+ * See one early: add ?holiday=christmas, ?holiday=halloween, ?holiday=newyears
+ * or ?holiday=pride to any address. It sticks for that tab until you use ?holiday=off.
  */
 (function () {
   // [month, day] of the first and last day. A range can cross into January.
   var DATES = {
     christmas: { from: [12, 24], to: [12, 25] },
     halloween: { from: [10, 31], to: [10, 31] },
-    newyears:  { from: [12, 31], to: [1, 1] }
+    newyears:  { from: [12, 31], to: [1, 1] },
+    pride:     { from: [6, 1], to: [6, 30] }
   };
 
   // Halloween visitors, in images/halloween. A missing file is just skipped.
@@ -300,13 +301,57 @@
     })(true);
   }
 
+  /* ---------- pride ---------- */
+  // Nearly all of it is in style.css. These are the two bits CSS can't reach.
+  var RAINBOW = ['#ff4040', '#ff9a2e', '#ffe135', '#3ddc5b', '#4d9bff', '#c06bff'];
+
+  // The triangle logo's outline.
+  function rainbowLogo() {
+    var svg = document.querySelector('.logo svg'), NS = 'http://www.w3.org/2000/svg';
+    if (!svg) return;
+    var fill = document.createElementNS(NS, 'linearGradient');
+    fill.id = 'hd-rainbow';
+    RAINBOW.forEach(function (color, i) {
+      var stop = document.createElementNS(NS, 'stop');
+      stop.setAttribute('offset', i / (RAINBOW.length - 1));
+      stop.setAttribute('stop-color', color);
+      fill.appendChild(stop);
+    });
+    svg.insertBefore(fill, svg.firstChild);
+    svg.querySelectorAll('.spin, polygon').forEach(function (el) { el.style.stroke = 'url(#hd-rainbow)'; });
+  }
+
+  // The tab icon: the black parts turn rainbow and the white stays white.
+  function rainbowIcon() {
+    document.querySelectorAll('link[rel~="icon"]').forEach(function (link) {
+      var img = new Image();
+      img.onload = function () {
+        var c = document.createElement('canvas'), g = c.getContext('2d');
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        g.drawImage(img, 0, 0);
+        var fill = g.createLinearGradient(0, 0, 0, c.height);
+        RAINBOW.forEach(function (color, i) { fill.addColorStop(i / (RAINBOW.length - 1), color); });
+        g.globalCompositeOperation = 'screen';
+        g.fillStyle = fill;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'destination-in';   // keep the icon's own shape
+        g.drawImage(img, 0, 0);
+        try { link.href = c.toDataURL(); } catch (e) {}
+      };
+      img.src = link.href;
+    });
+  }
+
   /* ---------- go ---------- */
   document.addEventListener('DOMContentLoaded', function () {
     if (shell) {
       if (holiday === 'christmas') snow();
       if (holiday === 'halloween') { lightning(); ghost(); skeleton(); }
+      if (holiday === 'pride') rainbowIcon();
     } else {
       if (holiday === 'christmas') candyHeading();
+      if (holiday === 'pride') rainbowLogo();
       if (holiday === 'newyears') { greeting(); if (!watching() && !isPage('newyear')) fireworks(); }
     }
   });
