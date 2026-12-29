@@ -376,20 +376,23 @@ h1 span { font-family: inherit; }
 [data-holiday=newyears] .vidlist td:first-child,
 [data-holiday=newyears] #mp-bar { color: #ffd76a; }
 .hd-greeting { margin: 6px 0 0; padding: 0 16px; font-size: clamp(1rem, 4vw, 1.3rem); }
-
-/* the new year video (newyear.html): just the clock, then just the video */
-.ny-page { overflow: hidden; }
-#nyVideo { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; opacity: 0; pointer-events: none; }
-[data-ny=live] #nyVideo, [data-ny=over] #nyVideo { opacity: 1; pointer-events: auto; }
-#nyClock {
-  position: fixed; inset: 0; margin: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: clamp(2.5rem, 14vw, 8rem); font-variant-numeric: tabular-nums;
+/* the big year under the links; it rolls over at midnight */
+.hd-year {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: clamp(8px, 4vh, 52px) 0 0;
+  font-family: "Times New Roman", Times, serif;
+  font-weight: bold;
+  font-size: clamp(2.2rem, 7.7vh, 6.2rem);
+  line-height: 0.8;
+  color: #ff0000;
   pointer-events: none;
 }
-[data-ny=live] #nyClock { display: none; }
-[data-ny=over] #nyVideo { height: calc(100% - 120px); }
-[data-ny=over] #nyClock { inset: auto 0 64px; font-size: 1.3rem; }
-#nySound, #nyFull { position: fixed; bottom: 20px; padding: 0; border: 0; background: none; color: inherit; font-size: 1rem; cursor: pointer; }
-#nyFull { right: 20px; }
-#nySound { left: 50%; transform: translateX(-50%); }
+/* shorter windows: tighten up so the year doesn't land on the player */
+@media (max-height: 1000px) {
+  .stage:has(.hd-year) { transform: translate(-50%, -50%); gap: 20px; }
+  .stage:has(.hd-year) .slideshow { height: min(38vh, 85vw); }
+  .stage:has(.hd-year) .links { gap: min(20px, 2vh); }
+}
