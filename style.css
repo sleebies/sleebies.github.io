@@ -388,3 +388,85 @@ h1 span { font-family: inherit; }
   color: #ff0000;
   pointer-events: none;
 }
+
+/* pride month: everything rainbow. The rainbow is a repeating strip that slides
+   through the letters; --strip is how long one full rainbow is. */
+[data-holiday=pride] {
+  --colors: #ff4040, #ff9a2e, #ffe135, #3ddc5b, #4d9bff, #c06bff;
+  --rainbow: linear-gradient(90deg, var(--colors), #ff4040);
+  --strip: 7em;
+}
+[data-holiday=pride] h1,
+[data-holiday=pride] a,
+[data-holiday=pride] .hint,
+[data-holiday=pride] .empty-note,
+[data-holiday=pride] .profile > p,
+[data-holiday=pride] .profile dt,
+[data-holiday=pride] .profile dd,
+[data-holiday=pride] .vidlist td:first-child,
+[data-holiday=pride] #mp-enter,
+[data-holiday=pride] #mp-bar,
+[data-holiday=pride] #mp-list li {
+  background: var(--rainbow) 0 0 / var(--strip) 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: pride-slide 6s linear infinite;
+}
+@keyframes pride-slide { to { background-position: var(--strip) 0; } }
+/* for things that can only be one colour at a time */
+@keyframes pride-hue {
+  0%, 100% { color: #ff4040; }
+  17% { color: #ff9a2e; }
+  33% { color: #ffe135; }
+  50% { color: #3ddc5b; }
+  67% { color: #4d9bff; }
+  83% { color: #c06bff; }
+}
+[data-holiday=pride] h1 { --strip: 12em; }
+[data-holiday=pride] .links a { --strip: 5em; }
+/* each line starts a bit further along, so the colours run down the page too */
+[data-holiday=pride] .links a:nth-child(3n+2),
+[data-holiday=pride] .vidlist tr:nth-child(3n+2) :is(a, td:first-child),
+[data-holiday=pride] .profile dt { animation-delay: -2s; }
+[data-holiday=pride] .links a:nth-child(3n),
+[data-holiday=pride] .vidlist tr:nth-child(3n) :is(a, td:first-child),
+[data-holiday=pride] .profile dd { animation-delay: -4s; }
+[data-holiday=pride] .vidlist a:hover { -webkit-text-fill-color: #fff; }
+
+/* the player */
+[data-holiday=pride] #mp-bar {
+  --strip: 160px;
+  color: #ff4040;
+  animation: pride-slide 6s linear infinite, pride-hue 12s linear infinite;
+}
+[data-holiday=pride] #mp-bar input[type=range] { color: inherit; }
+[data-holiday=pride] #mp-bar input[type=range]::-webkit-slider-runnable-track { background: var(--rainbow); }
+[data-holiday=pride] #mp-bar input[type=range]::-moz-range-track { background: var(--rainbow); }
+[data-holiday=pride] #mp-bar input[type=range]::-webkit-slider-thumb { background: currentColor; }
+[data-holiday=pride] #mp-bar input[type=range]::-moz-range-thumb { background: currentColor; }
+
+/* crimson's bubble: rainbow letters over black, in a rainbow frame */
+[data-holiday=pride] .bubble {
+  background: var(--rainbow) 0 0 / var(--strip) 100%, linear-gradient(#000, #000);
+  -webkit-background-clip: text, border-box;
+  background-clip: text, border-box;
+  -webkit-text-fill-color: transparent;
+  border-image: linear-gradient(90deg, var(--colors)) 1;
+  animation: pride-slide-bubble 6s linear infinite;
+}
+@keyframes pride-slide-bubble { to { background-position: var(--strip) 0, 0 0; } }
+[data-holiday=pride] .bubble::after { border-color: #a07dff; }
+
+/* soul pages: the broken status boxes and the empty picture frame */
+[data-holiday=pride] .glitch i:nth-child(6n+1) { color: #ff4040; }
+[data-holiday=pride] .glitch i:nth-child(6n+2) { color: #ff9a2e; }
+[data-holiday=pride] .glitch i:nth-child(6n+3) { color: #ffe135; }
+[data-holiday=pride] .glitch i:nth-child(6n+4) { color: #3ddc5b; }
+[data-holiday=pride] .glitch i:nth-child(6n+5) { color: #4d9bff; }
+[data-holiday=pride] .glitch i:nth-child(6n) { color: #c06bff; }
+[data-holiday=pride] .profile .portrait.empty { color: #c06bff; border-color: currentColor; animation: pride-hue 12s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-holiday=pride] *, [data-holiday=pride] #mp-bar { animation: none !important; }
+}
