@@ -233,7 +233,10 @@
     if (!h || !document.getElementById('slideshow')) return;   // home page only
     var p = document.createElement('p');
     p.className = 'hd-greeting';
-    p.textContent = 'happy new year';
+    var a = document.createElement('a');   // goes to the video that hits right at midnight
+    a.href = 'newyear.html';
+    a.textContent = 'happy new year';
+    p.appendChild(a);
     h.insertAdjacentElement('afterend', p);
   }
 
@@ -304,7 +307,7 @@
       if (holiday === 'halloween') { lightning(); ghost(); skeleton(); }
     } else {
       if (holiday === 'christmas') candyHeading();
-      if (holiday === 'newyears') { greeting(); if (!watching()) fireworks(); }
+      if (holiday === 'newyears') { greeting(); if (!watching() && !isPage('newyear')) fireworks(); }
     }
   });
 })();

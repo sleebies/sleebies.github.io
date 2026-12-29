@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sleepyz2002 · new year</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="songs.js"></script>
+  <script src="music.js"></script>
+</head>
+<body class="ny-page">
+  <!-- The new year video. It plays in step with the visitor's own clock, so the moment
+       at HIT lands exactly on midnight, January 1. Come in late and it joins partway.
+       The file lives in the GitHub repo's newyear folder (not videos, so the videos page doesn't spoil it).
+       Try it any time: newyear.html?test=30 pretends midnight is 30 seconds away. -->
+  <video id="nyVideo" playsinline preload="auto"></video>
+  <p id="nyClock" role="timer"></p>
+  <button id="nySound" type="button" hidden>click for sound</button>
+  <button id="nyFull" type="button" hidden>fullscreen</button>
+  <div class="corner left"><a href="./">back</a></div>
+
+  <script>
+    const VIDEO = 'https://sleebies.github.io/newyear/newyear.mp4';
+    const HIT = 0;        // which second of the video lands on midnight, like 83.45
+
+    const $ = id => document.getElementById(id);
+    const v = $('nyVideo'), clock = $('nyClock'), sound = $('nySound'), full = $('nyFull');
+
+    // Midnight on the visitor's clock. All through January it's the one that just passed.
+    function newYear() {
+      const now = new Date();
+      return new Date(now.getFullYear() + (now.getMonth() === 0 ? 0 : 1), 0, 1).getTime();
+    }
+    const test = parseFloat(new URLSearchParams(location.search).get('test'));
+    const MIDNIGHT = isNaN(test) ? newYear() : Date.now() + test * 1000;
+
+    let state = '', starting = false, seekCost = 0.15, seekAt = 0;
+
+    // where the video should be right now, in seconds (below 0 = hasn't started)
+    const wanted = () => (Date.now() - MIDNIGHT) / 1000 + HIT;
+
+    // the splash click is what lets the browser play sound, so hold off until it's happened
+    function behindSplash() {
+      try { const s = parent.document.getElementById('mp-splash'); return !!s && !s.classList.contains('gone'); }
+      catch (e) { return false; }
+    }
+    function duck(on) { if (parent !== window) parent.postMessage({ sleepyz: 'duck', on }, '*'); }
+
+    function setState(s) {
+      if (s === state) return;
+      state = s;
+      document.body.dataset.ny = s;
+      full.hidden = s !== 'live';
+      if (s === 'live') duck(true);
+      if (s === 'over') {
+        // done, or they showed up after: leave it there to watch normally
+        v.playbackRate = 1;
+        v.controls = true;
+        sound.hidden = true;
+        clock.textContent = 'happy new year';
+      }
+    }
+
+    function start() {
+      if (starting) return;
+      starting = true;
+      v.play().catch(err => {
+        if (err.name !== 'NotAllowedError') return;
+        v.muted = true;           // no sound allowed yet: at least keep the picture on time
+        sound.hidden = false;
+        return v.play().catch(() => {});
+      }).then(() => { starting = false; });
+    }
+
+    function seekTo(t) {
+      seekAt = performance.now();
+      v.currentTime = Math.max(0, t + (v.paused ? 0 : seekCost));   // aim ahead by how long a jump takes
+    }
+    v.addEventListener('seeked', () => {
+      if (seekAt) seekCost = Math.min(2, (performance.now() - seekAt) / 1000);
+      seekAt = 0;
+    });
+
+    function tick() {
+      const t = wanted();
+      if (state === 'over') return;
+      if (t < 0) {
+        setState('wait');
+        const s = Math.ceil((MIDNIGHT - Date.now()) / 1000), two = n => String(n).padStart(2, '0');
+        const d = Math.floor(s / 86400);
+        clock.textContent = (d ? d + 'd ' : '') + two(Math.floor(s / 3600) % 24) + ':' + two(Math.floor(s / 60) % 60) + ':' + two(s % 60);
+        return;
+      }
+      if (v.ended || (v.duration && t >= v.duration)) { setState('over'); return; }
+      if (behindSplash()) return;
+      setState('live');
+      if (v.readyState < 1 || v.seeking) return;
+      const off = t - v.currentTime;             // above 0 = the video is running late
+      if (Math.abs(off) > 0.3) seekTo(t);
+      else v.playbackRate = Math.abs(off) > 0.02 ? 1 + Math.max(-0.06, Math.min(0.06, off)) : 1;   // too small to hear
+      if (v.paused) start();
+    }
+    setInterval(tick, 100);
+    document.addEventListener('visibilitychange', tick);
+    v.addEventListener('ended', tick);
+    // watching it again afterwards: keep the music out of the way
+    v.addEventListener('play', () => duck(true));
+
+    sound.onclick = () => { v.muted = false; sound.hidden = true; };
+    full.onclick = () => {
+      if (v.requestFullscreen) v.requestFullscreen().catch(() => {});
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();   // iphone
+    };
+
+    v.src = VIDEO;
+    tick();
+  </script>
+</body>
+</html>
