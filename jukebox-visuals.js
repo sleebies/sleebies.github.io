@@ -2,7 +2,7 @@
  *
  * jukebox-trip.js grabs a random handful of these and builds a new picture out of them every time:
  *   WARPS     bend the space            PATTERNS   get drawn in the bent space
- *   PLACES    3D spaces to fly through  COLOURS    what it's painted with
+ *   PLACES    3D and 4D spaces          COLOURS    what it's painted with
  * To add one, copy a line and change it. T is time, r is four random numbers (0 to 1) picked per picture.
  *
  * Where they come from:
@@ -27,6 +27,9 @@ float tri(float x){ return abs(fract(x)-.5)*2.; }
 float line(float v,float w){ return smoothstep(w,0.,abs(v)); }
 vec2 cmul(vec2 a,vec2 b){ return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x); }
 vec2 cdiv(vec2 a,vec2 b){ return vec2(a.x*b.x+a.y*b.y,a.y*b.x-a.x*b.y)/max(dot(b,b),1e-4); }
+// 4D: turn a point through the fourth dimension, and lift 3D space onto the skin of a 4D ball and back
+vec4 turn4(vec4 q,float a,float b){ q.xw*=rot(a); q.yz*=rot(b); q.zw*=rot(a*.61+.4); q.xy*=rot(b*.37); return q; }
+vec4 lift(vec3 p){ float d=dot(p,p); return vec4(2.*p,d-1.)/(d+1.); }
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 vec4 hexes(vec2 p){ vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5; vec4 h=vec4(p-c.xy*s,p-(c.zw+.5)*s); return dot(h.xy,h.xy)<dot(h.zw,h.zw)?vec4(h.xy,c.xy):vec4(h.zw,c.zw+.5); }
 `,
@@ -108,8 +111,20 @@ vec4 hexes(vec2 p){ vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.)
     liquid: ['float m=9.; glow=0.; for(int i=0;i<7;i++){ float f=float(i); vec3 c=vec3(sin(T*(.2+f*.03)+f*2.1),cos(T*(.17+f*.02)+f*1.3),sin(T*(.15+f*.025)+f*3.7))*(.9+.3*R0.x); float d=length(p-c)-.35-.2*h11(f+R0.y*9.); m=smin(m,d,.55); glow+=exp(-3.*max(d,0.))*f*.3; } return (m+.02*sin(p.x*9.+T)*sin(p.y*9.)*sin(p.z*9.))*.7;', 'ORBIT'],
     towers: ['vec2 i=floor(p.xz),f=fract(p.xz)-.5; float k=h21(i+floor(R0.x*30.)); float y=abs(p.y)-2.1+1.1*k+.25*sin(T*.5+k*20.); vec2 q=abs(f)-.34+.08*step(.5,fract(p.y*3.)); float d=max(max(q.x,q.y),-y); glow=k*2.+floor(p.y*3.)*.12; return min(d*.6,2.3-abs(p.y))*.6;', 'vec3(0.,.15*sin(z*.3),z)'],
     rings: ['vec2 c=path(p.z).xy; p.xy-=c; float i=floor(p.z*1.4); float z=(fract(p.z*1.4)-.5)/1.4; p.xy*=rot(i*.35*R0.x+T*.2*(mod(i,2.)*2.-1.)); float a=atan(p.y,p.x),n=5.+floor(R0.y*8.),l=length(p.xy); vec2 q=vec2(l-1.2-.14*cos(a*n),z); float d=length(q)-.1; float b=mod(a+PI/n,TAU/n)-PI/n; float s=length(vec3(l-1.2,b*l,z))-.2; glow=i*.13+l*.2; return min(min(d,s),2.6-l)*.6;', 'vec3(sin(z*.17)*.9,cos(z*.14)*.8,z)'],
-    caves: ['vec2 c=path(p.z).xy; float l=length(p.xy-c); float n=0.,a=.5; vec3 q=p*1.1; for(int i=0;i<4;i++){ n+=a*abs(dot(sin(q),cos(q.zxy))); q=q.yzx*1.9+1.7; q.xy*=rot(.5); a*=.5; } glow=n*1.6; return (1.5-l-n*(.8+.5*R0.x))*.5;', 'vec3(sin(z*.2)*1.,cos(z*.23)*.7,z)']
+    caves: ['vec2 c=path(p.z).xy; float l=length(p.xy-c); float n=0.,a=.5; vec3 q=p*1.1; for(int i=0;i<4;i++){ n+=a*abs(dot(sin(q),cos(q.zxy))); q=q.yzx*1.9+1.7; q.xy*=rot(.5); a*=.5; } glow=n*1.6; return (1.5-l-n*(.8+.5*R0.x))*.5;', 'vec3(sin(z*.2)*1.,cos(z*.23)*.7,z)'],
+
+    // 4D. These are real four-dimensional shapes. You see their shadow, or the slice that passes through our
+    // space, while they turn in directions we don't have. That's why they seem to go inside out.
+    tesseract: ['vec4 q=abs(turn4(lift(p*.95),T*.32+R0.x*6.,T*.17+R0.y*6.)); float m=9.; for(int i=0;i<4;i++){ float s=q.y+q.z+q.w; float t=clamp(3.*q.x/max(s,1e-3),0.,1.); float d=length(q-vec4(t,1.,1.,1.)/sqrt(3.+t*t)); if(d<m){m=d;glow=float(i)*.45+t*.35;} q=q.yzwx; } m=min(m-.055,length(q-.5)-.12); return max(m*(1.+.9*dot(p,p))*.5*.75,length(p)-2.1);', 'ORBIT'],
+    twentyfour: ['vec4 q=abs(turn4(lift(p*.95),T*.27+R0.x*6.,T*.2+R0.y*6.)); if(q.x<q.y)q.xy=q.yx; if(q.z<q.w)q.zw=q.wz; if(q.x<q.z)q.xz=q.zx; if(q.y<q.w)q.yw=q.wy; if(q.y<q.z)q.yz=q.zy; vec4 v=vec4(1.,1.,0.,0.)*.70711; vec4 e=vec4(0.,-1.,1.,0.)*.70711; float t=clamp(dot(q-v,e),0.,.5); vec4 c=normalize(v+e*t); float d=min(length(q-c)-.04,length(q-v)-.095); glow=t*1.4+q.x*.8; return max(d*(1.+.9*dot(p,p))*.5*.75,length(p)-2.1);', 'ORBIT'],
+    hopf: ['vec4 q=turn4(lift(p*.9),T*.21+R0.x*6.,T*.13+R0.y*6.); float r=length(q.xy),e=asin(clamp(r,0.,1.)),a=atan(q.y,q.x),b=atan(q.w,q.z),n=5.+floor(R0.z*7.); float m=9.; for(int i=0;i<3;i++){ float k=.42+.37*float(i); float u=(a-b)*n/TAU+T*.12*(mod(float(i),2.)*2.-1.); float w=(fract(u)-.5)*TAU/n*sin(k)*cos(k); float d=length(vec2(e-k,w))-.055; if(d<m){m=d;glow=float(i)*.3+floor(u)/n+.3*sin(a+b);} } return max(m*(1.+.81*dot(p,p))*.55*.6,length(p)-2.2);', 'ORBIT'],
+    clifford: ['vec4 q=turn4(lift(p*.9),T*.3+R0.x*6.,T*.1+R0.y*6.); float e=asin(clamp(length(q.xy),0.,1.)),a=atan(q.y,q.x),b=atan(q.w,q.z); float n=3.+floor(R0.z*4.); float holes=.5+.5*cos(a*n*2.)*cos(b*n*2.); glow=.5*sin(a*n)+.5*cos(b*n)+holes*.4; float d=max(abs(e-.7854)-.035,(holes-.68)*.14); return max(d*(1.+.81*dot(p,p))*.55*.7,length(p)-2.2);', 'ORBIT'],
+    hyperjulia: ['vec4 z=vec4(p*1.05,.35*sin(T*.21+R0.x*6.)),c=vec4(-.45+.25*sin(T*.11+R0.y*6.),.45*cos(T*.13),.4*sin(T*.09+R0.z*6.),.15); z.xw*=rot(T*.15); float dr=1.,r=dot(z,z); glow=9.; for(int i=0;i<9;i++){ dr*=2.*sqrt(r); z=vec4(z.x*z.x-dot(z.yzw,z.yzw),2.*z.x*z.yzw)+c; r=dot(z,z); glow=min(glow,abs(z.y)+.3*abs(z.w)); if(r>16.) break; } r=sqrt(r); return max(.42*r*log(max(r,1e-3))/max(dr,1e-3),length(p)-1.75);', 'ORBIT'],
+    hypergrid: ['vec4 q=vec4(p,1.+.8*sin(T*.17)); q.xw*=rot(.35+.3*sin(T*.11+R0.x*6.)); q.yw*=rot(.5+T*.05); q.zw*=rot(.3+.3*R0.y); q=q*.95+vec4(0.,0.,0.,T*.25); vec4 e=1.-abs(mod(q,2.)-1.); float m=9.; m=min(length(e.xy),min(length(e.xz),length(e.xw))); m=min(m,min(length(e.yz),min(length(e.yw),length(e.zw)))); glow=dot(floor(q*.5),vec4(.21,.37,.13,.55))+e.x*.3; return max((m-.13-.04*R0.z)*.8,.4-length(p.xy-path(p.z).xy));', 'vec3(sin(z*.21)*.7,cos(z*.17)*.6,z)'],
+    hyperfoam: ['vec4 q=vec4(p,T*.35); q.xw*=rot(.6+R0.x); q.yw*=rot(.5+.25*sin(T*.1)); q.zw*=rot(.4+R0.y); q*=2.7+R0.z; float g=dot(sin(q),cos(q.yzwx)); glow=g*.7+q.w*.09; return max((abs(g)-.32)/(2.7+R0.z)*.42,.42-length(p.xy-path(p.z).xy));', 'vec3(sin(z*.19)*.9,cos(z*.23)*.7,z)']
   },
+
+  WHOLE: ['tesseract', 'twentyfour', 'hopf', 'clifford'],   // never cut into a kaleidoscope, so you can tell what they are
 
   /* a + b*cos(2pi(c*x+d)), one row per channel set. swing = how far round the wheel they may turn at random. */
   COLOURS: [
