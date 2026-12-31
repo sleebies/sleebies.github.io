@@ -10,9 +10,9 @@
 (function () {
   // [month, day] of the first and last day. A range can cross into January.
   var DATES = {
-    christmas: { from: [12, 24], to: [12, 25] },
-    halloween: { from: [10, 31], to: [10, 31] },
-    newyears:  { from: [12, 31], to: [1, 1] },
+    christmas: { from: [12, 24], to: [12, 26] },
+    halloween: { from: [10, 1], to: [10, 31] },
+    newyears:  { from: [12, 27], to: [1, 2] },
     pride:     { from: [6, 1], to: [6, 30] }
   };
 
