@@ -2,7 +2,7 @@
  *
  * jukebox-trip.js grabs a random handful of these and builds a new picture out of them every time:
  *   WARPS     bend the space            PATTERNS   get drawn in the bent space
- *   PLACES    3D and 4D spaces          COLOURS    what it's painted with
+ *   PLACES    3D, 4D, 5D spaces         COLOURS    what it's painted with
  * To add one, copy a line and change it. T is time, r is four random numbers (0 to 1) picked per picture.
  *
  * Where they come from:
@@ -121,10 +121,17 @@ vec4 hexes(vec2 p){ vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.)
     clifford: ['vec4 q=turn4(lift(p*.9),T*.3+R0.x*6.,T*.1+R0.y*6.); float e=asin(clamp(length(q.xy),0.,1.)),a=atan(q.y,q.x),b=atan(q.w,q.z); float n=3.+floor(R0.z*4.); float holes=.5+.5*cos(a*n*2.)*cos(b*n*2.); glow=.5*sin(a*n)+.5*cos(b*n)+holes*.4; float d=max(abs(e-.7854)-.035,(holes-.68)*.14); return max(d*(1.+.81*dot(p,p))*.55*.7,length(p)-2.2);', 'ORBIT'],
     hyperjulia: ['vec4 z=vec4(p*1.05,.35*sin(T*.21+R0.x*6.)),c=vec4(-.45+.25*sin(T*.11+R0.y*6.),.45*cos(T*.13),.4*sin(T*.09+R0.z*6.),.15); z.xw*=rot(T*.15); float dr=1.,r=dot(z,z); glow=9.; for(int i=0;i<9;i++){ dr*=2.*sqrt(r); z=vec4(z.x*z.x-dot(z.yzw,z.yzw),2.*z.x*z.yzw)+c; r=dot(z,z); glow=min(glow,abs(z.y)+.3*abs(z.w)); if(r>16.) break; } r=sqrt(r); return max(.42*r*log(max(r,1e-3))/max(dr,1e-3),length(p)-1.75);', 'ORBIT'],
     hypergrid: ['vec4 q=vec4(p,1.+.8*sin(T*.17)); q.xw*=rot(.35+.3*sin(T*.11+R0.x*6.)); q.yw*=rot(.5+T*.05); q.zw*=rot(.3+.3*R0.y); q=q*.95+vec4(0.,0.,0.,T*.25); vec4 e=1.-abs(mod(q,2.)-1.); float m=9.; m=min(length(e.xy),min(length(e.xz),length(e.xw))); m=min(m,min(length(e.yz),min(length(e.yw),length(e.zw)))); glow=dot(floor(q*.5),vec4(.21,.37,.13,.55))+e.x*.3; return max((m-.13-.04*R0.z)*.8,.4-length(p.xy-path(p.z).xy));', 'vec3(sin(z*.21)*.7,cos(z*.17)*.6,z)'],
-    hyperfoam: ['vec4 q=vec4(p,T*.35); q.xw*=rot(.6+R0.x); q.yw*=rot(.5+.25*sin(T*.1)); q.zw*=rot(.4+R0.y); q*=2.7+R0.z; float g=dot(sin(q),cos(q.yzwx)); glow=g*.7+q.w*.09; return max((abs(g)-.32)/(2.7+R0.z)*.42,.42-length(p.xy-path(p.z).xy));', 'vec3(sin(z*.19)*.9,cos(z*.23)*.7,z)']
-  },
+    hyperfoam: ['vec4 q=vec4(p,T*.35); q.xw*=rot(.6+R0.x); q.yw*=rot(.5+.25*sin(T*.1)); q.zw*=rot(.4+R0.y); q*=2.7+R0.z; float g=dot(sin(q),cos(q.yzwx)); glow=g*.7+q.w*.09; return max((abs(g)-.32)/(2.7+R0.z)*.42,.42-length(p.xy-path(p.z).xy));', 'vec3(sin(z*.19)*.9,cos(z*.23)*.7,z)'],
 
-  WHOLE: ['tesseract', 'twentyfour', 'hopf', 'clifford'],   // never cut into a kaleidoscope, so you can tell what they are
+    // 5D: a cube with five directions instead of three. It has 32 corners and 80 flat square faces. The point is
+    // lifted onto a ball in 5D, turned there, and what you see is where our space cuts through those 80 faces.
+    // The fins are the start of its 40 solid cubes, or they'd wall the whole thing in. The beads are where it cuts an edge. It keeps coming apart and closing up because the cut keeps moving.
+    penteract: ['vec4 w=vec4(p*1.25,.55*sin(T*.13+R0.x*6.)); float L=dot(w,w),v=(L-1.)/(L+1.); vec4 q=2.*w/(L+1.); vec2 t=rot(T*.21+R0.y*6.)*vec2(q.x,v); q.x=t.x; t=rot(T*.16+R0.z*6.)*vec2(q.y,t.y); q.y=t.x; t=rot(T*.12+.7)*vec2(q.z,t.y); q.z=t.x; v=t.y; q=abs(turn4(q,T*.18+R0.w*6.,T*.11)); v=abs(v); vec4 c=vec4(.1,.32,.54,.76); float cv=.98; float u; for(int i=0;i<4;i++){ if(q.x<q.y){q.xy=q.yx;c.xy=c.yx;} if(q.y<q.z){q.yz=q.zy;c.yz=c.zy;} if(q.z<q.w){q.zw=q.wz;c.zw=c.wz;} if(q.w<v){u=q.w;q.w=v;v=u;u=c.w;c.w=cv;cv=u;} } float m3=(q.x+q.y+q.z)/3.,m4=(m3*3.+q.w)*.25; float k=2./(1.+L*.8); float d=min(length(q.xyz-m3)-.024*k,length(q-m4)-.055*k); float fin=max((q.x-q.y)*.707-.006*k,(q.y-q.z)*.8-.13*k); d=smin(d,fin,.02); glow=(c.w+cv)*1.1+.35*(q.w+v)/max(m3,1e-3); return max(d*(1.+L)*.4*.62,length(p)-2.05);', 'ORBIT']
+  },
+  FOUR: ['tesseract', 'twentyfour', 'hopf', 'clifford', 'hyperjulia', 'hypergrid', 'hyperfoam'],   // rare
+  FIVE: ['penteract'],                                                                              // super rare
+
+  WHOLE: ['tesseract', 'twentyfour', 'hopf', 'clifford', 'penteract'],   // never cut into a kaleidoscope, so you can tell what they are
 
   /* a + b*cos(2pi(c*x+d)), one row per channel set. swing = how far round the wheel they may turn at random. */
   COLOURS: [

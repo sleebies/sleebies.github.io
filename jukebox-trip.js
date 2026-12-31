@@ -12,8 +12,12 @@ window.startTrip = function (canvas, calm) {
   const gl = V && canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const STAY = 20, MELT = 6;     // seconds a picture stays, and how long it melts into the next
-  const PLACE_CHANCE = 0.38;     // how often it's a 3D or 4D place instead of a flat picture
-  const REMEMBER = { patterns: 16, places: 11, warps: 8, colours: 7 };   // parts sit out this many turns
+  const PLACE_CHANCE = 0.34;     // how often it's a 3D place instead of a flat picture
+  const FOUR_CHANCE = 0.03;      // 4D: about one picture in 33, so once in a quarter of an hour or so
+  const FIVE_CHANCE = 0.004;     // 5D: one picture in 250, a couple of hours of music. It stays twice as long
+  // how far the song's cover pulls a picture's colours: [how often, from, to]. 1 = nothing but the cover's colours
+  const COVER = [[0.45, 0.15, 0.35], [0.33, 0.55, 0.8], [0.22, 1, 1]];
+  const REMEMBER = { patterns: 16, places: 9, four: 4, warps: 8, colours: 7 };   // parts sit out this many turns
   const DEEP = ['cortex', 'spiral', 'power', 'curved', 'room', 'floor_', 'inside', 'mobius', 'honey'];   // these run off to infinity: one per picture, or it turns to mush
   const hold = new URLSearchParams(location.search).get('trip');
 
@@ -34,7 +38,8 @@ window.startTrip = function (canvas, calm) {
       return one(left.length ? left : names);
     };
     const W = Object.keys(V.WARPS), P = Object.keys(V.PATTERNS), four = () => [R(), R(), R(), R()];
-    const look = { seed, place: chance(PLACE_CHANCE) ? from('places', Object.keys(V.PLACES)) : '' };
+    const odds = R(), solid = Object.keys(V.PLACES).filter(n => !V.FOUR.includes(n) && !V.FIVE.includes(n));
+    const look = { seed, place: odds < FIVE_CHANCE ? one(V.FIVE) : odds < FIVE_CHANCE + FOUR_CHANCE ? from('four', V.FOUR) : chance(PLACE_CHANCE) ? from('places', solid) : '' };
     if (V.PLACES[hold]) look.place = hold;
     look.a = from('patterns', P);
     look.b = chance(0.62) ? from('patterns', P.filter(n => n !== look.a)) : '';
@@ -50,12 +55,16 @@ window.startTrip = function (canvas, calm) {
     look.skin = chance(0.65);                       // does the pattern cover the walls of the place?
     const names = V.COLOURS.map(c => c[0]), c1 = from('colours', names), c2 = chance(0.55) ? c1 : one(names);
     look.colours = [c1, c2];
+    if (V.FIVE.includes(look.place)) { look.skin = false; look.colours = [one(['oil slick', 'rainbow', 'neon', 'candy']), 'rainbow']; }   // nothing painted over it
     look.shift = [R() - 0.5, R() - 0.5];
     look.r = Array.from({ length: 7 }, four);       // each part's own numbers
     look.size = 0.75 + R() * 0.7;
     look.speed = 0.7 + R() * 0.6;
     look.spin = (R() - 0.5) * 0.5;
     look.feel = [0.03 + R() * 0.09, R() * 0.2, 0.3 + R() * 0.9, 0.1 + R() * 0.5];   // zoom, colour, lines, bend
+    let roll = R();
+    const how = COVER.find(c => (roll -= c[0]) < 0) || COVER[0];
+    look.cover = how[1] + R() * (how[2] - how[1]);
     return look;
   }
 
@@ -203,9 +212,14 @@ void main(){ float m=0.; for(int y=0;y<12;y++)for(int x=0;x<16;x++) m+=dot(textu
   vec4 q=texture(old,vec2(.5)); float was=q.b+q.a/255.; was=was<=0.?m:mix(was,m,min(1.,dt*.7));
   float k=floor(was*255.)/255.; float j=floor(m*255.)/255.; o=vec4(j,(m-j)*255.,k,(was-k)*255.); }`);
   const SHOW = build(`#version 300 es
-precision highp float; uniform sampler2D A,lit; uniform vec2 res; uniform float bass; out vec4 o;
+precision highp float; uniform sampler2D A,lit; uniform vec2 res; uniform float bass,pull; uniform vec3 c0,c1,c2; out vec4 o;
 void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float even=clamp((L.b+L.a/255.+.02)/(L.r+L.g/255.+.02),.35,1.8);
   vec3 c=texture(A,uv).rgb*1.6*even; vec2 q=uv-.5;
+  // lean towards the cover: every colour goes to whichever of the cover's three is closest, just as bright as it was.
+  // Pictures with one colour get theirs dealt out by brightness instead, so they don't end up flat
+  float l=dot(c,vec3(.3,.6,.1)); vec3 h=(c-l)/(length(c-l)+.03); vec3 a0=(c0-1.)/(length(c0-1.)+.1),a1=(c1-1.)/(length(c1-1.)+.1),a2=(c2-1.)/(length(c2-1.)+.1);
+  vec3 w=exp(2.4*vec3(dot(h,a0),dot(h,a1),dot(h,a2))+1.3*cos(6.2832*(l*1.2-.25-vec3(0.,.333,.667))));
+  c=mix(c,l*(c0*w.x+c1*w.y+c2*w.z)/(w.x+w.y+w.z),pull);
   c=c*(1.-dot(q,q)*.45)*(.95+.1*bass); c=c/(1.+max(c-.75,0.)*.8); float g=dot(c,vec3(.3,.6,.1)); o=vec4(mix(vec3(g),c,1.18),1.); }`);
   if (!finish(MIX) || !finish(SHOW) || !finish(METER)) { console.warn('the trip needs WebGL 2:', MIX.why || SHOW.why || METER.why); return null; }
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -278,7 +292,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
     cur = next; next = null; age = 0; melt = 0; rush = false;
     const l = cur.look;
     if (hold === null) {
-      if (l.place) remember('places', l.place);
+      if (l.place) remember(V.FOUR.includes(l.place) ? 'four' : 'places', l.place);
       if (!l.place || l.skin) remember('patterns', l.a);
       if (!l.place && l.b) remember('patterns', l.b);
       if (!l.place) l.warps.forEach(w => remember('warps', w));
@@ -291,8 +305,12 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
   const ECHO = { none: [0, 0, 0, 0], in: [0.82, -0.45, 0, 0], out: [0.82, 0.45, 0.1, 0], spin: [0.8, -0.12, 0.7, 0], smear: [0.86, -0.1, 0, 0.12] };
   let age = 0, melt = 0, rush = false, quality = 1, slow = 0, frames = 0, spent = 0, echo = [0, 0, 0, 0];
   const soft = { bass: 0, mid: 0, high: 0 };
+  let pull = 0, wantPull = 0, wantTint = null;
+  const tint = [[1, 1, 1], [1, 1, 1], [1, 1, 1]];
   function frame(sound, beat, dt, playing) {
     if (gl.isContextLost()) return;
+    pull += (wantPull - pull) * Math.min(1, dt * 0.7);   // a new song's colours drift in
+    if (wantTint) tint.forEach((c, i) => c.forEach((v, k) => { c[k] += (wantTint[i][k] - v) * Math.min(1, dt * 0.7); }));
     // paused, it doesn't stop, it just gets sleepy
     const ease = calm ? 0.3 : 1, pace = (playing ? 1 : 0.25) * ease;
     for (const k in soft) soft[k] += ((sound[k] || 0) * ease - soft[k]) * Math.min(1, dt * 5);
@@ -301,7 +319,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
     if (!cur) { if (next && next.ready) arrive(); else return; }
     if (hold === null) {
       age += dt * (playing ? 1 : 0.4);
-      if ((age > STAY || rush) && next && next.ready) {
+      if ((age > (V.FIVE.includes(cur.look.place) ? STAY * 2 : STAY) || rush) && next && next.ready) {
         melt += dt / (rush ? 1.6 : MELT);
         if (melt >= 1) arrive();
       }
@@ -323,10 +341,18 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
     echo = echo.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 0.8));
     draw(MIX, now, w, h, { blend: melt, T: cur.time, dt: Math.min(dt, 0.05) * ease, bass: soft.bass, E: echo[0] > 0.02 && !calm ? echo : [0, 0, 0, 0] }, [['A', sceneA], ['B', sceneB], ['old', old]]);
     draw(METER, lit, 1, 1, { dt: Math.min(dt, 0.1) }, [['A', now], ['old', wasLit]]);
-    draw(SHOW, null, canvas.width, canvas.height, { bass: soft.bass }, [['A', now], ['lit', lit]]);
+    draw(SHOW, null, canvas.width, canvas.height, { bass: soft.bass, pull: pull * (cur.look.cover + (melt > 0 ? (next.look.cover - cur.look.cover) * melt : 0)), c0: tint[0], c1: tint[1], c2: tint[2] }, [['A', now], ['lit', lit]]);
     [lit, wasLit] = [wasLit, lit];
     [now, old] = [old, now];
   }
   frame.next = () => { rush = true; };   // had enough of this one
+  frame.cover = colours => {   // the song's cover: up to three [r, g, b], biggest first. Nothing means no pull
+    wantPull = colours && colours.length ? 1 : 0;
+    if (!wantPull) return;
+    wantTint = [0, 1, 2].map(i => {   // same brightness for all, so it only ever changes the colour
+      const c = colours[i % colours.length].map(v => v / 255), l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1 + 0.02;
+      return c.map(v => Math.min(3.2, v / l));
+    });
+  };
   return frame;
 };
