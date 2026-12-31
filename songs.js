@@ -154,7 +154,7 @@ window.SONGS = [
   {"file": "150.mp3", "title": "The Death of God's Will - Heaven Pierce Her", "length": 312, "bpm": 128.0, "dance": false},
   {"file": "151.mp3", "title": "The Great Escape - slowerpace 音楽", "length": 2752, "bpm": 95.8, "dance": true},
   {"file": "152.mp3", "title": "The Mind Electric - Miracle Musical", "length": 373, "bpm": 149.8, "dance": false},
-  {"file": "153.mp3", "title": "The Recipe - Kendrick Lamar, Dr. Dre", "length": 353, "bpm": 87.3, "dance": true},
+  {"file": "153.mp3", "title": "The Recipe - Kendrick Lamar, Dr. Dre", "length": 353, "bpm": 131.0, "dance": true},
   {"file": "154.mp3", "title": "The Shattering Circle - Heaven Pierce Her", "length": 381, "bpm": 90.0, "dance": true},
   {"file": "155.mp3", "title": "The World Looks White - Heaven Pierce Her", "length": 159, "bpm": 132.1, "dance": false},
   {"file": "156.mp3", "title": "Trippin - Goldkimono", "length": 191, "bpm": 87.0, "dance": true},
