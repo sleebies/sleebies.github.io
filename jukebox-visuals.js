@@ -12,7 +12,8 @@
  *     tunnels (Lawrence et al. 2022).
  *   - Shipibo cloth and Pablo Amaringo's ayahuasca paintings for the mazes and snakes, Islamic star tiles,
  *     Alex Grey style lattices, and alien writing, which people keep bringing up.
- * No faces. swag's rule. */
+ *   - BAD is for the bad trips. Its own notes and sources are down there with it.
+ * No faces. swag's rule. Skulls are fine in the bad ones, they sent one. */
 window.Visuals = {
   HELP: `
 #define PI 3.14159265
@@ -146,5 +147,166 @@ vec4 hexes(vec2 p){ vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.)
     ['neon', [.5, .5, .5], [.65, .65, .65], [1, 1, 1], [.3, .8, .55], 1],
     ['bone and ink', [.55, .5, .44], [.45, .43, .4], [1, 1, 1], [.0, .02, .05], .03],
     ['toxic', [.42, .55, .15], [.42, .45, .3], [2, 1, 1], [.1, .3, .75], .1]
-  ]
+  ],
+
+  /* Bad trips. Same kind of parts, only ever mixed with each other. Every one is something people wrote down:
+   *   cracks      the floor splitting open              erowid.org/exp/exp.php?ID=58707
+   *   rot, meat   skin going black and rotting          erowid.org/experiences/exp.php?ID=109402
+   *               flesh gone reptile                    boards.straightdope.com/t/what-is-a-bad-acid-trip/240590
+   *   crawl       specks running at the edge of sight   same thread
+   *   deadwood    trees turning to bones                same thread
+   *   thorns, briar   sharp tendrils, swaying           erowid.org/experiences/exp.php?ID=115137
+   *   dots        a white plane of black dots, closing in     erowid.org/experiences/exp.php?ID=108109
+   *   mass, writhe, curtains   blinds curling round you, turning into a writhing mass of dark     erowid.org/experiences/exp.php?ID=111417
+   *   redrings, watchers       red and black rings, people as misty shadows                       erowid.org/experiences/exp.php?ID=34086
+   *   doorways    the same few seconds over and over    erowid.org/experiences/exp.php?ID=8828
+   *   reach       grass like an ocean of arms           boards.straightdope.com/t/lsd-what-is-the-nature-of-a-bad-trip/705222
+   * webs, shrink, throat, pit and ribs are my own, on the same dread: closed in, swallowed, falling, bones.
+   * The watchers are blank on purpose. Still no faces. */
+  BAD: {
+    /* The look is from swag's reference: grey embossed skin full of holes, a black pit in rippling rings, black
+     * spires, somebody small and alone in a hollow, and thin rainbow seams as nearly the only colour.
+     * HIDE draws that whole scene. ETCH puts the same grain and seams on every other bad picture.
+     * PIT, SPIRES, HOLLOW, PANEL (xy where, z size, w random) and SEED get filled in per picture. size 0 = not there. */
+    ETCH: `
+float grainy(){ return min(260.,res.y*.3); }                          // ripples never finer than the screen can show
+float ripple(vec2 p,float phase,float s){ return sin(phase*grainy()+3.4*noise(p*12.+s)+3.4*noise(p*31.-s)+2.*noise(p*64.+s)); }
+float speck(vec2 p){ return h21(floor(p*min(300.,res.y*.45))); }
+vec3 seams(vec2 p){                                                    // where the picture comes apart and the colour leaks out
+  vec3 c=vec3(0.); float sp=speck(p);
+  for(int i=0;i<SEAMS;i++){ float f=float(i)+SEED.x*20.; vec2 q=rot(h11(f)*6.3)*(p-vec2(2.8,1.7)*vec2(h11(f+3.)-.5,h11(f+7.)-.5));
+    float d=q.y-.13*sin(q.x*2.6+f+T*.07)-.05*sin(q.x*7.+f*2.)-.02*noise(vec2(q.x*16.,f)), len=smoothstep(.75,.35,abs(q.x));
+    float a=smoothstep(.026,.004,abs(d))*step(.22,sp)+smoothstep(.12,.0,abs(d))*step(.9,sp)*.8;
+    c+=mix(vec3(1.,.52,.16),.55+.5*cos(TAU*(q.x*1.7+d*7.+sp*.8+T*.03+vec3(0.,.33,.67))),.35+.6*smoothstep(.4,.9,noise(q*5.+f)))*a*len*1.15; }
+  return c*(.75+.35*high); }
+vec3 etch(vec3 c,vec2 p){
+  float g=dot(c,vec3(.3,.6,.1)), w=fbm(p*1.7+SEED.y*9.+T*.015);
+  float up=ripple(p,p.y+.45*w+g*.55,SEED.z*9.);
+  float lit=pow(clamp(g*1.35,0.,1.),.85), k=lit*(.86+.24*up)+.16*lit*(speck(p)-.5);
+  return mix(vec3(k)*TINT,c*(.95+.25*up),KEEP)+seams(p)*(.3+.7*smoothstep(0.,.25,lit)); }`,
+    HIDE: `
+vec2 pit(vec2 p){ vec2 q=(p-PIT.xy)*rot(PIT.w*6.); q.y*=1.2; return vec2(length(q)/max(PIT.z*(1.+.12*bass+.05*sin(T*.4)),1e-3),atan(q.y,q.x)); }
+float height(vec2 p,out float hole,out float calm){
+  vec2 b=vec2(fbm(p*1.1+SEED.xy*20.+T*.02),fbm(p*1.1+SEED.zw*20.-T*.017));
+  vec2 P=PIT.z>0.?pit(p):vec2(9.,0.); float in_=smoothstep(2.7,1.5,P.x);
+  float ph=p.y*.75+.8*b.x+.2*sin(p.x*1.3+b.y*4.), ph2=P.x*PIT.z*1.1+.03*sin(P.y*3.+P.x*5.)-T*.006;
+  calm=smoothstep(.56,.68,noise(p*1.25+SEED.wx*30.+T*.02))*(1.-in_);                    // patches where it goes smooth and bruised
+  vec2 q=rot(.5*(SEED.x-.5)+1.5*(b.x-.5))*(p+.3*b)*vec2(5.5,9.)*(.75+.7*SEED.y)*(1.+.5*sin(p.x*1.1+SEED.z*9.)*sin(p.y*1.4+SEED.w*9.)); q.y+=T*.02; vec2 i=floor(q),f=fract(q); float d=9.;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=h22(i+g)*.7+.15; o+=.06*sin(T*.3+o.yx*40.); d=min(d,length(g+o-f)/(.45+.85*h21(i+g+9.))); }
+  float open=smoothstep(.36,.62,noise(p*1.5+SEED.yz*30.-T*.03)+.12*calm)*(1.-smoothstep(1.9,1.3,P.x));                 // how far the holes have opened here
+  float R=.52*open; hole=smoothstep(R,R-.13,d)*step(.02,open);
+  float rim=exp(-pow((d-R-.09)*8.,2.))*open*(.6+.4*noise(p*20.));
+  float r1=mix(in_<1.?ripple(p,ph,SEED.z*9.):0.,in_>0.?ripple(p,ph2,SEED.z*9.):0.,in_);
+  return r1*.62/grainy()*(1.-.8*calm)*(1.-.4*hole)+rim*.011-hole*.012+.02*b.y; }
+vec3 hide(vec2 p){
+  p+=.05*vec2(sin(T*.06),cos(T*.05)); p*=1.-.03*sin(T*.08);
+  vec2 p0=p; float frame=0.; bool boxed=false;
+  if(PANEL.z>0.){ vec2 q=abs(p-PANEL.xy)-PANEL.z*vec2(1.,.42); float e=max(q.x,q.y); frame=line(e,.007); if(e<0.){ boxed=true; p=(p-PANEL.xy)*.62+PANEL.w*7.+vec2(0.,T*.01); } }
+  float hole,calm,x0,x1; float k=1.6/max(res.y,120.); float h=height(p,hole,calm);
+  vec2 g=vec2(height(p+vec2(k,0.),x0,x1)-h,height(p+vec2(0.,k),x0,x1)-h)/k;
+  float em=dot(g,normalize(vec2(-.55,.83))), tone=.2+.24*fbm(p*2.+SEED.xw*9.);
+  float v=tone+clamp(em*.62,-.36,.75); v*=1.-.86*hole; v+=.05*(speck(p)-.5);
+  vec3 c=max(v,0.)*mix(TINT,TINT*vec3(.7,.78,1.35),calm*.85);
+  if(boxed) c=vec3(dot(c,vec3(.34)))*vec3(1.05,1.,.86)*1.15; else {
+    float sp=speck(p);
+    if(PIT.z>0.){ vec2 P=pit(p); c*=smoothstep(.3,1.25,P.x+.25*(sp-.5)); }
+    if(SPIRES.z>0.){ vec2 q=(p-SPIRES.xy)/SPIRES.z; if(SPIRES.w>.85) q.y=-q.y; float top=-9.;                         // the black thing on the horizon
+      for(int i=0;i<7;i++){ float f=float(i),o=h11(f+SPIRES.w*50.),x=(f-3.)*.13+.06*(o-.5); float H=(1.-.23*abs(f-3.))*(.55+.6*o); float w=abs(q.x-x); top=max(top,min(1.35*H-w*(8.+5.*o),H*.85-max(0.,w-.07)*18.)); }
+      top=max(top,.12-abs(q.x)*.3-max(0.,abs(q.x)-.45)*3.); top+=.05*noise(vec2(q.x*40.,3.)); float dst=max(q.y-top,-q.y-.3+.5*q.x*q.x); float near=length(q*vec2(1.1,1.)-vec2(0.,.15));
+      c*=1.-smoothstep(.16,-.02,dst*.55+.3*(sp-.35)*smoothstep(-.02,.2,dst)); c*=1.-.6*smoothstep(1.1,.3,near)*step(sp,.7); }
+    if(HOLLOW.z>0.){ vec2 q=(p-HOLLOW.xy)/HOLLOW.z; float l=length(q*vec2(.62,1.)); float in2=smoothstep(1.,.75,l);                // a hollow with arches, and somebody in it
+      float x=q.x*(2.2+2.*HOLLOW.w)+.25*sin(q.x*3.+HOLLOW.w*9.),a=abs(fract(x)-.5),up=.72-1.1*a*a-.32*q.x*q.x-.12*h11(floor(x)); float arch=smoothstep(.0,.1,up-q.y)*smoothstep(-.18+.5*a,.05+.5*a,q.y)*smoothstep(.49,.38,a);
+      float fl=smoothstep(.05,-.5,q.y); c=mix(c,c*(.55+.9*fl),in2); c*=1.-.93*arch*in2; c*=1.-.35*smoothstep(.12,.0,abs(l-.95));
+      vec2 m=q-vec2(.42*sin(HOLLOW.w*40.),-.38); m.x+=.012*sin(T*.5); float who=min(length(vec2(m.x,m.y-clamp(m.y,-.12,.1)))-.062+.12*max(0.,m.y),length(m-vec2(0.,.155))-.042); c*=smoothstep(-.005,.025,who); }
+    c+=seams(p0)*(.35+.65*smoothstep(.02,.2,v)); }
+  c=mix(c,vec3(.62,.62,.58),frame*.8);
+  return c*1.15; }`,
+    // swag's other one: a wall of piled skulls, pure red on black, in fat pixels. Real ones, modelled bone by bone.
+    // Drawn small on purpose, so the pixels are real too.
+    SKULLS: `
+float egg(vec3 p,vec3 r){ return (length(p/r)-1.)*min(r.x,min(r.y,r.z)); }
+float carve(float a,float b,float k){ return -smin(-a,b,k); }
+float skull(vec3 p,float k){                                           // looks along +z
+  vec3 q=vec3(abs(p.x),p.yz);
+  float d=egg(p-vec3(0.,.2,-.14),vec3(.47,.46,.6));                    // braincase
+  d=smin(d,egg(q-vec3(.13,.12,.27),vec3(.24,.24,.22)),.12);            // forehead
+  d=smin(d,egg(p-vec3(0.,-.2,.2),vec3(.29,.32,.27)),.14);              // face
+  d=smin(d,egg(q-vec3(.17,.035,.42),vec3(.18,.05,.09)),.06);           // brow
+  d=smin(d,egg(q-vec3(.32,-.18,.27),vec3(.1,.065,.17)),.07);           // cheekbone
+  d=smin(d,egg(q-vec3(.41,-.16,.02),vec3(.04,.035,.24)),.04);          // the arch back to the ear
+  d=smin(d,egg(p-vec3(0.,-.43,.3),vec3(.2,.13,.18)),.07);              // upper jaw
+  d=carve(d,egg(q-vec3(.52,-.03,.16),vec3(.14,.2,.2)),.08);            // temple
+  d=carve(d,egg(q-vec3(.31,-.42,.3),vec3(.11,.14,.2)),.06);            // under the cheek
+  vec3 e=q-vec3(.175,-.09,.47); e.xy*=rot(-.22);
+  d=carve(d,egg(e,vec3(.125,.108,.27)),.035);                          // socket
+  vec3 n=p-vec3(0.,-.275,.5); n.x=abs(n.x);
+  d=carve(d,max(max(n.x*.88+n.y*.42-.048,-n.y-.085),abs(n.z)-.2),.025);   // nose
+  float bite=smoothstep(-.4,-.46,p.y)*smoothstep(.12,.25,p.z);
+  d+=bite*.016*pow(abs(sin(p.x*38.)),6.);                        // teeth
+  if(k>.45){ float o=.05+.16*k; vec3 j=p-vec3(0.,-.6-o*.35,.2); j.yz*=rot(o);                // some still have a jaw, hanging open
+    float m=max(egg(j,vec3(.27,.13,.27)),-egg(j-vec3(0.,.06,-.1),vec3(.19,.2,.24))); m+=.014*pow(abs(sin(p.x*38.)),6.)*step(0.,j.y);
+    d=min(d,min(m,egg(vec3(abs(j.x)-.27,j.y-.13,j.z+.13),vec3(.045,.2,.09)))); }
+  return d; }
+#define TILT .22
+float pile(vec3 p){                                         // xy along the wall, z out of it
+  float m=p.z+.75;
+  for(int i=0;i<3;i++){ float f=float(i); vec2 u=p.xy/vec2(1.02,.92)+vec2(.5*f+.1,.37*f)+SEED.xy*20.; u.x+=.5*mod(floor(u.y),2.); vec2 c=floor(u),g=(fract(u)-.5)*vec2(1.02,.92);
+    float k=h21(c+f*13.7),k2=h21(c.yx+f*7.1+3.); vec3 q=vec3(g-vec2(k-.5,k2-.5)*.16,p.z+.1+.27*f);
+    float b=length(q)-.66; if(b>.14){ m=min(m,b); continue; }
+    q.xy*=rot((k2-.5)*1.1); q.yz*=rot(TILT+(k-.5)*.8); q.xz*=rot((h11(k*77.)-.5)*2.3+.22*sin(T*.16+k*40.));   // they turn, slowly
+    m=min(m,skull(q/.82,h11(k2*91.))*.82); }
+  return m; }
+float mapS(vec3 p){ return pile(vec3(p.xy,-p.z)); }
+vec3 skulls(vec2 p){
+  vec3 ro=vec3(T*.05*(SEED.z>.5?1.:-1.),T*.035,-2.7+.45*sin(T*.05)-.08*bass), rd=normalize(vec3(p.x*(.55+.35*SEED.w),p.y*(.55+.35*SEED.w),1.)); rd.xy*=rot(.15*sin(T*.04+SEED.x*6.)); rd.yz*=rot(.25*(SEED.y-.5));
+  float d=0.; bool hit=false; int n=0; for(int i=0;i<70;i++){ n=i; float h=mapS(ro+rd*d); if(h<.004){ hit=true; break; } d+=h*.75; if(d>9.) break; }
+  if(!hit) return vec3(0.);
+  vec3 q=ro+rd*d; vec2 e=vec2(.008,0.); float h=mapS(q);
+  vec3 N=normalize(vec3(mapS(q+e.xyy)-h,mapS(q+e.yxy)-h,mapS(q+e.yyx)-h)+1e-6);
+  vec3 L=normalize(vec3(.5*(SEED.x-.5),.85,-.8));
+  float ao=clamp(mapS(q+N*.12)/.12,0.,1.)*clamp(.25+mapS(q+N*.35)/.35,0.,1.), li=max(dot(N,L),0.), sh=1.;
+  float t=.05; for(int i=0;i<14;i++){ float s=mapS(q+L*t); sh=min(sh,7.*s/t); t+=clamp(s,.03,.15); if(sh<.02||t>1.4) break; } sh=clamp(sh,0.,1.);
+  float v=(li*(.15+.85*sh)*1.25+.1*max(-N.z,0.))*(.15+.85*ao); v*=1.+.12*bass;
+  v+=(h21(gl_FragCoord.xy)-.5)*.07*smoothstep(0.,.2,v); v=clamp(floor(v*9.+.5)/9.,0.,1.);                       // a handful of shades, like an old game
+  return v*INK*1.5; }`,
+    INKS: [[1, .02, .015], [1, .02, .015], [1, .02, .015], [1, .02, .015], [.62, .66, .7]],
+    TINTS: [[.93, .97, 1.12], [.93, .97, 1.12], [.96, .98, 1.06], [1, 1, 1], [1.08, 1, .9], [.92, 1.02, .96], [1.12, .92, .92]],
+    WARPS: ['liquid', 'smoke', 'twist', 'bulges', 'cortex', 'tube', 'whirls', 'shear', 'ripple', 'spiral'],
+    PLAIN: ['deadwood', 'webs', 'dots', 'crawl'],   // these have to stay straight or you can't tell what they are
+    PATTERNS: {
+      cracks: `p*=1.5+r.x; p+=.35*vec2(fbm(p*1.7+r.y*9.),fbm(p*1.7+4.)); vec2 i=floor(p),f=fract(p); float a=8.,b=8.,k=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),o=h22(i+g)*.8+.1; float d=length(g+o-f); if(d<a){b=a;a=d;k=h21(i+g);} else if(d<b) b=d; } float n=fbm(p*3.),w=.03+.16*smoothstep(.3,.8,noise(p*.6+T*.09)),e=b-a+(n-.5)*.09; return vec4(n*.5+k*.15,(.2+.8*n)*smoothstep(w*.4,w+.1,e),smoothstep(w,0.,e)*.35+line(e-w*1.3,.03)*.5,k*.15);`,
+      rot: `p*=1.1+r.x; float n=fbm(p*1.6+r.y*9.),m=fbm(p*4.+n*3.),e=n+.35*m-.55-.12*sin(T*.13+r.z*6.); float spots=smoothstep(.32,.1,length(fract(p*3.+m)-.5)*(1.4-n)); float bad=smoothstep(-.05,.12,e); return vec4(n*.6+bad*.45+m*.2,mix(.35+.7*m,.08+.35*m*spots,bad),line(e,.035)*.7+line(e-.09,.02)*.4,0.);`,
+      meat: `vec2 q=p*(1.+r.x*.7)+vec2(0.,T*.03); q+=.5*vec2(fbm(q*1.3+T*.05),fbm(q*1.3+5.-T*.04)); float a=1.-abs(noise(q*vec2(2.2,5.))*2.-1.),b=1.-abs(noise(q*vec2(4.,11.)+3.)*2.-1.),v=pow(1.-abs(fbm(q*1.6+r.y*9.)*2.2-1.),9.); float s=a*.6+b*.4,beat=.85+.15*sin(T*1.1+q.y*2.); return vec4(s*.35+fbm(q*3.)*.3,(.12+.95*s*s)*beat,v*.7,0.);`,
+      crawl: `float s=fbm(p*2.+r.y*9.)*.95-.05,k=0.,e=0.; for(int j=0;j<3;j++){ float f=float(j); vec2 q=p*(1.6+f*.9+r.x*.9)+f*5.3; q.y+=T*(.12+.08*f)*(mod(f,2.)*2.-1.); vec2 i=floor(q),c=fract(q)-.5; float z=h21(i+f*31.); if(z<.35) continue; float w=T*(.5+z)+z*40.; c-=.2*vec2(sin(w),cos(w*.83)); c=rot(z*6.3+.8*sin(w*.7))*c; float body=min(length(c*vec2(1.9,1.))-.1,length((c-vec2(0.,.12))*vec2(1.3,1.))-.05); float x=abs(c.x),leg=abs(mod(c.y+.9*x+.02*sin(T*7.+z*30.+sign(c.x)*1.5),.075)-.0375)-.007; leg=max(leg,max(x-.2,abs(c.y)-.12)); float d=min(body,leg); s=mix(s,.015,smoothstep(.012,0.,d)); e=max(e,line(body-.012,.012)*.6); k+=z*.3*step(d,0.); } return vec4(s*.8+k,s*1.3,e,0.);`,
+      thorns: `p*=1.1+r.x*.7; float m=9.,k=0.; for(int i=0;i<5;i++){ float f=float(i); vec2 q=rot(f*1.257+r.y*6.+.12*sin(T*.21+f))*p; q.y+=.35*sin(q.x*1.3+T*.17+f*2.)+.3*(h11(f+r.z*7.)-.5); float u=fract(q.x*2.6+f*.3)-.5,sgn=mod(floor(q.x*2.6+f*.3),2.)*2.-1.; float th=.2*max(0.,1.-abs(u+.25*q.y*sgn*4.)*7.)*step(0.,q.y*sgn); float d=abs(q.y)-.035-.02*sin(q.x*3.+f)-th; if(d<m){m=d;k=f;} } float n=fbm(p*2.+T*.03); return vec4(n*.5+k*.07,mix(.02,.18+.75*n,smoothstep(0.,.05,m))+.25*exp(-9.*max(m,0.)),line(m,.018),0.);`,
+      deadwood: `p*=.75+r.x*.3; p.y+=.9; vec2 o=p; p.x+=.12*sin(p.y*2.+r.y*6.); float m=9.,s=1.; for(int i=0;i<9;i++){ float f=float(i); float d=(length(vec2(p.x,p.y-clamp(p.y,0.,.62)))-.045+.02*p.y)/s; m=min(m,d); p.y-=.58; float g=p.x>0.?1.:-1.; p.x=abs(p.x); p=rot(-(.38+.22*sin(f*2.3+r.z*9.)*g+.05*sin(T*.3+f)))*p; p*=1.3; s*=1.3; } float n=fbm(o*1.5+vec2(T*.05,0.)); return vec4(n*.6+o.y*.15,smoothstep(0.,.02,m)*(.12+.85*n*exp(-.5*dot(o-vec2(0.,.9),o-vec2(0.,.9)))),line(m,.01)*.5,0.);`,
+      dots: `float z=1.+.35*sin(T*.11+r.x*6.); p*=(4.+r.y*4.)*z; p+=.25*vec2(noise(p*.3+T*.1),noise(p*.3+7.)); vec2 g=fract(p)-.5,i=floor(p); float R=.12+.33*smoothstep(.25,.8,noise(i*.21+T*.12+r.z*9.)),d=length(g)-R; return vec4(.1+.15*noise(p*.2),mix(.03,.62+.25*noise(p*.5),smoothstep(-.03,.03,d)),line(d-.05,.03)*.25,0.);`,
+      mass: `vec2 q=p*(1.2+r.x*.6); float v=0.,h=0.; for(int i=0;i<5;i++){ float f=float(i); q+=.42*vec2(sin(q.y*2.1+T*.31+f*1.7+r.y*6.),cos(q.x*1.9-T*.27+f*2.3)); float w=abs(sin(q.x*3.+q.y*1.3+f)); h=max(h,pow(w,5.)*(1.-f*.13)); v+=w; } return vec4(v*.12+h*.2,.03+.8*h*h*(.7+.3*sin(q.y*30.)),pow(h,24.)*.5,0.);`,
+      redrings: `p+=.16*vec2(noise(p*2.+T*.15),noise(p*2.-T*.13+9.))-.08; p.x*=1.+.2*sin(T*.13+r.x*6.); float l=length(p),a=atan(p.y,p.x); float w=l*(9.+r.y*7.)-T*.8+.5*sin(a*(2.+floor(r.z*4.))+T*.2); float s=smoothstep(-.35,.35,cos(w)); return vec4(.04*w+.15*s,(.03+.8*s)*smoothstep(.05,.5,l)*(.65+.35*fbm(p*6.)),line(cos(w),.12)*.35,0.);`,
+      webs: `p=p*(.9+r.x*.4)+.2*vec2(sin(r.y*6.),cos(r.y*6.)); float l=length(p),a=atan(p.y,p.x)/TAU+.5,n=8.+floor(r.z*4.); float k=a*n+.12*sin(l*5.+T*.2),c=fract(k)-.5,b=floor(mod(k,n)); float sag=l*(1.+.22*(.25-c*c)*4.)+.05*h11(b+3.); float j=sag*4.5; float d=min((.5-abs(c))*l*TAU/n,(.5-abs(fract(j+h11(b)*.25)-.5))/4.5); float torn=smoothstep(.62,.5,noise(vec2(b*1.7,floor(j))+T*.03)); float w=line(d,.014+.012*l)*mix(.12,1.,torn); float g=fbm(p*1.7+T*.04); return vec4(g*.5,.05+.4*g*g+.5*w,w,0.);`
+    },
+    PLACES: {
+      shrink: ['p.xy*=rot(.22*sin(p.z*.31+T*.09)); float w=.68+.26*sin(T*.21+p.z*.35+R0.x*6.),h=.9+.16*sin(T*.17+p.z*.5); vec2 q=abs(p.xy); float r=min(w-q.x,h-q.y); float f=abs(mod(p.z,1.6)-.8)-.07; float door=max(f,min(w-.13-q.x,h-.13-q.y)); glow=p.z*.06+(q.x>w-.02?.0:.3)+.2*noise(p.zy*3.); return min(r,door)*.55;', 'vec3(0.,0.,z)'],
+      doorways: ['float i=floor(p.z/.95),z=mod(p.z,.95)-.475; p.xy*=rot(.09*sin(T*.13+i*.35)); vec2 q=abs(p.xy)-vec2(.5+.06*sin(T*.2+i),.95); float d=max(q.x,q.y); glow=i*.02+.2*noise(p.xy*4.+i); return min(max(abs(d)-.075,abs(z)-.06),2.2-length(p.xy))*.65;', 'vec3(0.,-.05+.03*sin(z*2.),z)'],
+      throat: ['vec2 c=path(p.z).xy,q=p.xy-c; float a=atan(q.y,q.x),l=length(q); float f=.17*sin(p.z*4.6-T*.9+.6*sin(a*2.))+.09*sin(a*3.+p.z*1.3+R0.x*6.)+.03*sin(a*11.+p.z*3.)+.05*noise(vec2(a*3.,p.z*3.)); glow=f*1.6+.25*noise(p.xz*2.); return (.98+f-l)*.45;', 'vec3(sin(z*.27)*.8,cos(z*.21)*.6,z)'],
+      reach: ['float y=1.15-abs(p.y); vec2 u=p.xz*1.7+R0.xy*9.; u.x+=.5*mod(floor(u.y),2.); vec2 i=floor(u),f=fract(u)-.5; float k=h21(i+(p.y>0.?40.:0.)),h=.5+.38*k; f-=vec2(sin(T*.45+k*20.+y*2.),cos(T*.38+k*30.+y*1.6))*.2*y; float hand=smoothstep(h*.7,h*.8,y); f.x=mix(f.x,abs(abs(f.x)-.075)-.035,hand); float d=(length(f)-mix(.1,.035,hand)+.02*sin(y*9.))/1.7; d=max(d,y-h); glow=k*.25+y*.2; return min(d*.55,y*.7);', 'vec3(sin(z*.2)*.5,0.,z)'],
+      curtains: ['float m=mod(p.z+R0.x*4.,4.4)-2.2; float who=.34*exp(-m*m*5.-pow(p.y+.1,2.)*1.6)*(.5+.5*sin(T*.33+floor((p.z+R0.x*4.)/4.4)*2.4+(p.x>0.?2.:0.))); float w=.88+.09*sin(p.z*7.+.7*sin(p.y*1.7+T*.35))+.035*sin(p.z*19.+p.y); glow=.25*sin(p.z*3.5)+p.y*.12; return min(w-who-abs(p.x),1.35-abs(p.y))*.42;', 'vec3(.06*sin(z*.5),0.,z)'],
+      pit: ['p.xy*=rot(p.z*.3+.4*sin(T*.07)); vec2 q=abs(p.xy); float d=max(q.x,q.y); float s=fract(p.z*1.1); float ledge=.3*smoothstep(.0,.12,s)*smoothstep(.62,.5,s); float win=.1*smoothstep(.1,.05,abs(min(q.x,q.y)-.35)); glow=floor(p.z*1.1)*.05+.2*noise(p.xy*5.); return (1.15-ledge+win-d)*.42;', 'vec3(.12*sin(z*.4),.12*cos(z*.33),z)'],
+      ribs: ['p.xy-=path(p.z).xy; float a=atan(p.x,p.y),l=length(p.xy),z=mod(p.z+.22*abs(a),.62)-.31; float R=1.02+.12*cos(a)+.05*sin(T*.5); float rib=length(vec2(l-R,z))-.075+.03*abs(a)/PI; rib=max(rib,abs(a)-2.55); float sp=length(vec2(p.x,p.y-R-.06))-.13-.05*cos(p.z*TAU/.62); float wall=1.5-l+.08*sin(a*5.+p.z*2.)+.05*noise(vec2(a*4.,p.z*4.)); glow=wall<min(rib,sp)?.5+.2*noise(p.xz*3.):.05*sin(p.z*5.); return min(min(rib,sp)*.75,wall*.6);', 'vec3(sin(z*.2)*.6,cos(z*.17)*.4,z)'],
+      writhe: ['float l=length(p); p.xy*=rot(1.6*sin(p.z*.9+T*.23)); p.yz*=rot(1.4*sin(p.x*1.1-T*.19)); float s=5.8+R0.x*2.4; vec3 q=p*s+vec3(0.,T*.3,0.); float g=dot(sin(q),cos(q.yzx)); glow=g*.15+l*.3; return max((abs(g)-.42)/s*.38,l-1.35-.12*sin(p.x*3.+T*.4));', 'ORBIT'],
+      briar: ['vec2 c=path(p.z).xy; p.xy-=c; float l=length(p.xy),a=atan(p.y,p.x)+p.z*.25,n=5.+floor(R0.x*3.),k=floor(a/TAU*n+.5); a=mod(a+PI/n,TAU/n)-PI/n; vec2 q=vec2(l-1.05-.18*sin(p.z*1.1+T*.25+k*2.),a*l+.2*sin(p.z*1.7+k)); float b=atan(q.y,q.x),u=abs(fract(p.z*2.2+k*.4)-.5); float th=.34*pow(max(0.,1.-u*4.),2.)*pow(.5+.5*cos(b*2.+k),6.); glow=k*.06+th*1.5; return min((length(q)-.07-th)*.42,(2.1-l+.1*sin(p.z*2.))*.6);', 'vec3(sin(z*.19)*.7,cos(z*.16)*.6,z)'],
+      watchers: ['vec2 u=p.xz/vec2(1.9,2.3); vec2 i=floor(u+.5); float k=h21(i+R0.x*30.); vec3 q=vec3(p.x-(i.x+.24*(k-.5))*1.9,p.y,p.z-(i.y+.24*(h11(k*90.)-.5))*2.3); q.x-=.05*sin(T*.25+k*20.)*(q.y+1.); float h=.35+.5*k; float t=clamp((q.y+1.2)/(h+1.2),0.,1.); float body=length(q.xz*vec2(1.,1.5))-mix(.16,.2,t)+.13*smoothstep(.86,1.,t); body=max(body,q.y-h); float head=length((q-vec3(0.,h+.15,0.))*vec3(1.,.72,1.))-.1; float arm=length(vec2(abs(q.x)-.24+.05*q.y,q.z))-.035; arm=max(arm,max(q.y-h+.04,-q.y-.75)); glow=.1*k+.1*q.y; float d=smin(smin(body,head,.08),arm,.06); return min(d*.55,p.y+1.2);', 'vec3(.95+.12*sin(z*.4),0.,z)']
+    },
+    COLOURS: [
+      ['dried blood', [.3, .05, .04], [.3, .06, .05], [1, 1, 1], [.0, .05, .1], .02],
+      ['bruise', [.21, .15, .25], [.16, .14, .18], [1, 1, 1], [.05, .45, .2], .05],
+      ['mould', [.23, .27, .15], [.22, .23, .14], [1, 1, 1], [.05, .0, .2], .04],
+      ['ash', [.34, .33, .31], [.33, .32, .3], [1, 1, 1], [.0, .01, .03], .02],
+      ['bile', [.4, .36, .08], [.33, .28, .09], [1, 1, 1], [.0, .04, .3], .03],
+      ['old meat', [.38, .19, .17], [.3, .2, .16], [1, 1, 1], [.0, .1, .08], .03],
+      ['cellar', [.1, .17, .19], [.13, .18, .19], [1, 1, 1], [.5, .45, .42], .04],
+      ['red room', [.42, .03, .03], [.42, .04, .05], [1, 1, 1], [.0, .02, .05], .01],
+      ['jaundice', [.42, .33, .2], [.32, .27, .18], [1, 1, 1], [.0, .06, .1], .02]
+    ]
+  }
 };
