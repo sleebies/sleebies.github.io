@@ -5,14 +5,15 @@
  * gets different ones. It leans with the music: every picture picks for itself what the bass, the middle, the
  * treble and the beat push on. All of it is eased, so nothing flashes.
  *
- * To look at one picture: ?trip=1234 (any number) holds the one that number makes. */
+ * To look at one picture: ?trip=1234 (any number) holds the one that number makes. ?trip=tesseract, or any
+ * other place's name, holds a random one of those. */
 window.startTrip = function (canvas, calm) {
   const V = window.Visuals;
   const gl = V && canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const STAY = 20, MELT = 6;     // seconds a picture stays, and how long it melts into the next
-  const PLACE_CHANCE = 0.3;      // how often it's a 3D place instead of a flat picture
-  const REMEMBER = { patterns: 16, places: 7, warps: 8, colours: 7 };   // parts sit out this many turns
+  const PLACE_CHANCE = 0.38;     // how often it's a 3D or 4D place instead of a flat picture
+  const REMEMBER = { patterns: 16, places: 11, warps: 8, colours: 7 };   // parts sit out this many turns
   const DEEP = ['cortex', 'spiral', 'power', 'curved', 'room', 'floor_', 'inside', 'mobius', 'honey'];   // these run off to infinity: one per picture, or it turns to mush
   const hold = new URLSearchParams(location.search).get('trip');
 
@@ -34,6 +35,7 @@ window.startTrip = function (canvas, calm) {
     };
     const W = Object.keys(V.WARPS), P = Object.keys(V.PATTERNS), four = () => [R(), R(), R(), R()];
     const look = { seed, place: chance(PLACE_CHANCE) ? from('places', Object.keys(V.PLACES)) : '' };
+    if (V.PLACES[hold]) look.place = hold;
     look.a = from('patterns', P);
     look.b = chance(0.62) ? from('patterns', P.filter(n => n !== look.a)) : '';
     const w = [];
@@ -44,7 +46,7 @@ window.startTrip = function (canvas, calm) {
     look.mix = one(['paint', 'mask', 'bend', 'lines', 'light']);
     look.finish = one(['flat', 'glass', 'glass', 'neon', 'ink', 'satin']);
     look.echo = one(['none', 'none', 'in', 'out', 'spin', 'smear']);
-    look.fold = look.place && chance(0.35) ? 3 + Math.floor(R() * 6) : 0;
+    look.fold = chance(0.35) && look.place && !V.WHOLE.includes(look.place) ? 3 + Math.floor(R() * 6) : 0;
     look.skin = chance(0.65);                       // does the pattern cover the walls of the place?
     const names = V.COLOURS.map(c => c[0]), c1 = from('colours', names), c2 = chance(0.55) ? c1 : one(names);
     look.colours = [c1, c2];
@@ -114,7 +116,7 @@ vec3 flat_(vec2 p){
 vec3 place(vec2 p){
   ${look.fold ? 'float fa=atan(p.y,p.x)+T*.03, fs=TAU/' + f(look.fold) + '; fa=abs(mod(fa,fs)-fs*.5); p=vec2(cos(fa),sin(fa))*length(p);' : ''}
   float go=T*.55; vec3 ro,f;
-  ${orbit ? 'float an=T*.13; ro=vec3(sin(an)*cos(T*.07)*1.,sin(T*.09)*.5,cos(an))*(2.75-.25*bass); f=normalize(-ro);'
+  ${orbit ? 'float an=T*.13; ro=normalize(vec3(sin(an),sin(T*.09)*.6,cos(an)))*(2.85-.25*bass); f=normalize(-ro);'
       : 'ro=path(go); f=normalize(path(go+.7)-ro);'}
   vec3 r=normalize(cross(vec3(sin(T*.05)*.5,1.,0.),f)), u=cross(f,r);
   vec3 rd=normalize(f*(1.25-.3*M.w*bass*.5)+p.x*r+p.y*u);
@@ -241,7 +243,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
   const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
   let cur = null, next = null, tries = 0;
   function begin() {
-    const seed = hold !== null ? parseInt(hold, 10) || 0 : random(), look = pick(seed, hold === null);
+    const seed = hold !== null && !V.PLACES[hold] ? parseInt(hold, 10) || 0 : random(), look = pick(seed, hold === null);
     next = { look, prog: build(shader(look)), born: performance.now(), ready: false, time: 20 + dice(seed + 1)() * 300, turn: 0 };
   }
   const feed = (s, extra) => Object.assign({ T: s.time, turn: s.turn, M: s.look.feel, bass: 0.3, mid: 0.3, high: 0.3 }, extra);
@@ -256,7 +258,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float ev
       for (let i = 0; i < n; i++) { const l = lum(i); sum += l; sq += l * l; if (i % 64) rough += Math.abs(l - lum(i - 1)); }
       const mean = sum / n, dev = Math.sqrt(Math.max(0, sq / n - mean * mean));
       s.look.stats = [mean, dev, rough / n].map(v => +v.toFixed(3));
-      if (mean < 0.1 || mean > 0.86 || dev < 0.062 || rough / n < 0.014 || rough / n > dev) return false;   // the last one is TV snow
+      if (mean < 0.1 || mean > 0.86 || dev < 0.062 || rough / n < (s.look.place ? 0.009 : 0.014) || rough / n > dev) return false;   // the last one is TV snow
     }
     return true;
   }
