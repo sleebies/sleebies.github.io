@@ -11,11 +11,11 @@
 </head>
 <body class="jukebox-page">
   <!-- Where everything stands and how big it is: LAYOUT in jukebox.js.
-       The player's looks: jukebox-skin.js. The trip in its little screen: jukebox-trip.js. -->
+       The player's looks: jukebox-skin.js. The trip: jukebox-visuals.js (what it's made of), jukebox-trip.js (how). -->
   <main id="stage">
     <section id="wa-main" aria-label="player">
       <canvas id="wa-skin" aria-hidden="true"></canvas>
-      <canvas id="wa-trip" aria-hidden="true"></canvas>
+      <button id="wa-screen" type="button" aria-label="open the visuals in a bigger window" title="make it bigger"><canvas id="wa-trip" aria-hidden="true"></canvas></button>
       <div id="wa-title"><span></span></div>
       <input id="wa-find" type="text" placeholder="find a song" aria-label="find a song" autocomplete="off" spellcheck="false" hidden>
       <input id="wa-seek" type="range" min="0" max="1000" value="0" aria-label="how far into the song">
@@ -27,9 +27,19 @@
     <div id="cover"></div>
     <canvas id="scope" aria-hidden="true"></canvas>
     <img id="prop" alt="" hidden>
+    <!-- the big window for the visuals: opens when you click the little screen -->
+    <section id="wa-big" aria-label="visuals" hidden>
+      <canvas id="wa-big-skin" aria-hidden="true"></canvas>
+      <button id="wa-view" type="button" aria-label="next visual" title="click for another one"></button>
+      <div id="wa-grab"></div>
+      <button id="wa-full" type="button" aria-label="fill the screen" title="fill the screen"></button>
+      <button id="wa-away" type="button" aria-label="close the visuals window" title="close"></button>
+      <div id="wa-corner"></div>
+    </section>
   </main>
   <div class="corner left"><a href="./">back</a></div>
   <script src="jukebox-skin.js"></script>
+  <script src="jukebox-visuals.js"></script>
   <script src="jukebox-trip.js"></script>
   <script src="jukebox.js"></script>
 </body>

@@ -144,8 +144,8 @@ window.Skin = (function () {
     squares(g, ICONS.bolt, 883, 315, 3.65, INK);
   }
 
-  /* ---------- the playlist window, any size ---------- */
-  function playlist(g, w, h, bar) {
+  /* ---------- a plain window with a name, any size: the playlist and the big visuals ---------- */
+  function win(g, w, h, bar, name) {
     const k = bar / 24;   // phones get a taller bar
     const v = g.createLinearGradient(0, 0, w, 0);
     [[0, '#2a293c'], [0.5, '#3c3b59'], [1, '#2a293c']].forEach(s => v.addColorStop(s[0], s[1]));
@@ -153,7 +153,7 @@ window.Skin = (function () {
     box(g, 0, 0, w, 2, '#6d6b8c'); box(g, 0, 0, 2, h, '#6d6b8c'); box(g, w - 2, 0, 2, h, '#45435c'); box(g, 0, h - 2, w, 2, '#45435c');
     g.font = '900 ' + 14.5 * k + 'px "Arial Black", Arial, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    const name = 'WINAMP PLAYLIST', half = g.measureText(name).width / 2 + 8 * k, mid = w * 0.501;
+    const half = g.measureText(name).width / 2 + 8 * k, mid = w * 0.501;
     stripes(g, 11, 8 * k, mid - half - 11, 9 * k, '#fff6d2', '#e9dca9', '#d9c48a');
     stripes(g, mid + half, 8 * k, w - 42 * k - mid - half, 9 * k, '#fff6d2', '#e9dca9', '#d9c48a');
     g.fillStyle = '#fff'; g.fillText(name, mid, 13 * k);
@@ -162,5 +162,5 @@ window.Skin = (function () {
     sink(g, 9, bar, w - 18, h - bar - 9, 2, '#15141d', '#8583a0');
     box(g, 9, bar, w - 18, h - bar - 9, '#000');
   }
-  return { player, playlist, BUTTONS, W, H };
+  return { player, win, BUTTONS, W, H };
 })();
