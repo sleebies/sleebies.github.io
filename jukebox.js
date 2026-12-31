@@ -8,6 +8,7 @@
     size: [2518, 1281], bar: 25, row: 28.15, text: 21,
     main: [91, 104], list: [91, 513, 973, 667], cover: [1080, 120, 367, 368], scope: [1080, 488, 367, 692],
     dancers: [[1522, 616, 196, 444], [1713, 741, 196, 444], [1912, 616, 196, 444]],
+    big: [1080, 104, 1347, 1076],
     prop: { jukebox: [2214, 632, 249, 451], tree: [2158, 621, 332, 527], 'tree-presents': [2109, 621, 385, 581], pumpkin: [2183, 906, 273, 274], firework: [2263, 610, 172, 614] }
   };
   // Phones: one column. h is however tall the phone is.
@@ -15,6 +16,7 @@
     size: [1010, h], bar: 44, row: 62, text: 38,
     main: [18, 20], cover: [18, 440, 330, 330], scope: [348, 440, 643, 330], list: [18, 786, 973, Math.max(300, h - 786 - 500)],
     dancers: [[30, h - 460, 150, 340], [220, h - 440, 150, 340], [410, h - 460, 150, 340]],
+    big: [18, 440, 973, Math.min(h - 560, 1100)],
     prop: { jukebox: [735, h - 480, 215, 390], tree: [690, h - 480, 260, 400], 'tree-presents': [680, h - 480, 280, 400], pumpkin: [700, h - 360, 270, 270], firework: [790, h - 480, 112, 400] }
   });
 
@@ -41,14 +43,14 @@
   const GREEN = [56, 224, 32];  // the scope's colour when a song has no picture, straight from the ref
 
   const $ = id => document.getElementById(id);
-  const ask = new URLSearchParams(location.search);   // for testing: ?dance=all or together, ?trip=1-5, ?date=12-25
+  const ask = new URLSearchParams(location.search);   // for testing: ?dance=all or together, ?trip=any number, ?date=12-25
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = $('stage'), SONGS = window.SONGS || [];
   const tell = msg => parent.postMessage(Object.assign({ sleepyz: 'press' }, msg), '*');
   // the special dance as dancers of its own: spot 0-2 is one figure's place, -1 is the box around all three
   const trio = [].concat(TOGETHER.src || []).map((src, i, a) => ({ src, frames: TOGETHER.frames, beats: TOGETHER.beats, spot: a.length > 1 ? i : -1 }));
   DANCERS.forEach((d, i) => { d.spot = i; });
-  let look = PC, scale = 1;
+  let look = PC, scale = 1, bigAt = null;
   let p = { time: 0, duration: 0, paused: true, sound: { wave: [], bass: 0, mid: 0, high: 0 } };
 
   /* ---------- fit the window ---------- */
@@ -86,14 +88,67 @@
     place($('cover'), look.cover);
     place($('scope'), look.scope);
     [...DANCERS, ...trio].forEach(stand);
-    Skin.playlist(sharp($('wa-list-skin'), look.list[2], look.list[3]), look.list[2], look.list[3], look.bar);
-    const trip = $('wa-trip'), dpr = Math.min(window.devicePixelRatio || 1, 2);
-    trip.width = Math.round(325 * scale * dpr); trip.height = Math.round(145 * scale * dpr);
+    Skin.win(sharp($('wa-list-skin'), look.list[2], look.list[3]), look.list[2], look.list[3], look.bar, 'WINAMP PLAYLIST');
+    bigAt = null;
+    fitBig();
     skinKey = '';
     showProp();
     if (p.title) showTitle();
     reveal();
   }
+
+  /* ---------- the big window for the visuals ---------- */
+  // The one canvas moves between the little screen and the window, so the picture carries on. While it's
+  // away, the little screen shows a copy.
+  const screen_ = $('wa-screen'), big = $('wa-big'), view = $('wa-view'), film = $('wa-trip');
+  const copy = document.createElement('canvas');
+  copy.width = 325; copy.height = 145;
+  function fitBig() {
+    if (!bigAt) bigAt = look.big.slice();
+    place(big, bigAt);
+    if (!big.hidden && !document.fullscreenElement) Skin.win(sharp($('wa-big-skin'), bigAt[2], bigAt[3]), bigAt[2], bigAt[3], look.bar, 'WINAMP VISUALS');
+    const seen = film.parentNode.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, big.hidden ? 2 : 1.5);
+    const w = Math.max(2, Math.round(seen.width * dpr)), h = Math.max(2, Math.round(seen.height * dpr));
+    if (film.width !== w) film.width = w;
+    if (film.height !== h) film.height = h;
+  }
+  function showCopy() {   // the middle of the big picture, cut to fit
+    const k = Math.min(film.width / 325, film.height / 145), w = 325 * k, h = 145 * k;
+    copy.getContext('2d').drawImage(film, (film.width - w) / 2, (film.height - h) / 2, w, h, 0, 0, 325, 145);
+  }
+  function showBig(open) {
+    if (open !== big.hidden) return;
+    if (!open && document.fullscreenElement) document.exitFullscreen();
+    big.hidden = !open;
+    if (open) { screen_.replaceChildren(copy); view.appendChild(film); } else { screen_.replaceChildren(film); }
+    screen_.title = open ? 'put it back' : 'make it bigger';
+    fitBig();
+    (open ? view : screen_).focus({ preventScroll: true });
+  }
+  screen_.addEventListener('click', () => { if (trip) showBig(big.hidden); });
+  $('wa-away').addEventListener('click', () => showBig(false));
+  view.addEventListener('click', () => { if (trip) trip.next(); });
+  $('wa-full').addEventListener('click', () => { if (big.requestFullscreen) big.requestFullscreen().catch(() => {}); });
+  if (!document.fullscreenEnabled) $('wa-full').style.display = 'none';   // iPhones can't
+  $('wa-grab').addEventListener('dblclick', () => $('wa-full').click());
+  document.addEventListener('fullscreenchange', fitBig);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !big.hidden && !document.fullscreenElement && finder.hidden) showBig(false); });
+  let idle = 0;
+  big.addEventListener('pointermove', () => { big.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => big.classList.add('idle'), 2500); });
+  function drag(el, move) {   // move gets how far it went, in the stage's own pixels
+    el.addEventListener('pointerdown', e => {
+      const from = [e.clientX, e.clientY], was = bigAt.slice();
+      el.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      const go = m => { move(was, (m.clientX - from[0]) / scale, (m.clientY - from[1]) / scale); fitBig(); };
+      const stop = () => { el.removeEventListener('pointermove', go); ['pointerup', 'pointercancel'].forEach(n => el.removeEventListener(n, stop)); };
+      el.addEventListener('pointermove', go);
+      ['pointerup', 'pointercancel'].forEach(n => el.addEventListener(n, stop));
+    });
+  }
+  const between = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  drag($('wa-grab'), (was, x, y) => { bigAt[0] = between(was[0] + x, 120 - was[2], look.size[0] - 120); bigAt[1] = between(was[1] + y, 0, look.size[1] - look.bar * 2); });
+  drag($('wa-corner'), (was, x, y) => { bigAt[2] = between(was[2] + x, 420, look.size[0]); bigAt[3] = between(was[3] + y, 280, look.size[1]); });
 
   /* ---------- the player ---------- */
   let skinKey = '', down = '', dragging = false;
@@ -397,7 +452,7 @@
 
   /* ---------- go: music.js sends what's playing every frame ---------- */
   const trip = window.startTrip($('wa-trip'), calm);
-  if (!trip) $('wa-trip').className = 'plain';   // no WebGL: a plain sliding rainbow
+  if (!trip) screen_.className = 'plain';   // no WebGL: a plain sliding rainbow
   let before = performance.now(), file = null;
   window.addEventListener('message', e => {
     if (e.source !== parent || !e.data || e.data.sleepyz !== 'playing') return;
@@ -407,7 +462,7 @@
     if (p.file !== file) { file = p.file; newSong(); }
     showPlayer();
     showScope(dt, now);
-    if (trip) { const b = beat(p.time); trip(p.sound, p.paused ? null : b - Math.floor(b), dt, !p.paused); }
+    if (trip) { const b = beat(p.time); trip(p.sound, p.paused ? null : b - Math.floor(b), dt, !p.paused); if (!big.hidden) showCopy(); }
     dance(dt);
   });
   window.addEventListener('resize', fit);

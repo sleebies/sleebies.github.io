@@ -482,8 +482,9 @@ h1 span { font-family: inherit; }
 #wa-skin, #wa-list-skin { position: absolute; inset: 0; width: 100%; height: 100%; }
 #wa-main button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #stage button:focus-visible { outline: 3px solid #38e020; }
-#wa-trip { left: 39px; top: 79px; width: 325px; height: 145px; }
-#wa-trip.plain { background: linear-gradient(110deg, #f00, #ff0, #0f6, #06f, #90f, #f0c, #f00) 0 0 / 300% 100%; animation: jb-plain 12s linear infinite; }
+#wa-main #wa-screen { left: 39px; top: 79px; width: 325px; height: 145px; overflow: hidden; }
+#wa-screen canvas, #wa-view canvas { display: block; width: 100%; height: 100%; }
+#wa-screen.plain { background: linear-gradient(110deg, #f00, #ff0, #0f6, #06f, #90f, #f0c, #f00) 0 0 / 300% 100%; animation: jb-plain 12s linear infinite; }
 @keyframes jb-plain { to { background-position: 300% 0; } }
 #wa-title, #wa-find {
   left: 383px; top: 82px; width: 560px; height: 47px;
@@ -500,6 +501,20 @@ h1 span { font-family: inherit; }
 #wa-seek { left: 57px; top: 252px; width: 879px; height: 38px; opacity: 0; cursor: pointer; }
 .jb-phone #wa-seek { top: 236px; height: 68px; }
 #wa-shut { position: absolute; top: 0; right: 0; width: calc(var(--bar) * 1.6); height: var(--bar); background: none; border: 0; cursor: pointer; }
+/* the big window for the visuals; it can be dragged, stretched from the corner and put full screen */
+#wa-big { z-index: 5; background: #000; }
+#wa-big > * { position: absolute; }
+#wa-big button { background: none; border: 0; padding: 0; cursor: pointer; }
+#wa-big-skin { inset: 0; width: 100%; height: 100%; }
+#wa-view { left: 9px; top: var(--bar); width: calc(100% - 18px); height: calc(100% - var(--bar) - 9px); overflow: hidden; }
+#wa-grab { left: 0; right: 0; top: 0; height: var(--bar); cursor: move; touch-action: none; }
+#wa-full, #wa-away { top: 0; width: calc(var(--bar) * 0.9); height: var(--bar); }
+#wa-full { right: calc(var(--bar) * 0.86); }
+#wa-away { right: 0; }
+#wa-corner { right: 0; bottom: 0; width: 34px; height: 34px; cursor: nwse-resize; touch-action: none; }
+#wa-big:fullscreen > :not(#wa-view) { display: none; }
+#wa-big:fullscreen #wa-view { inset: 0; width: 100%; height: 100%; }
+#wa-big.idle:fullscreen #wa-view { cursor: none; }
 #wa-songs {
   position: absolute;
   margin: 0;

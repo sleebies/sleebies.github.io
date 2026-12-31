@@ -1,195 +1,330 @@
-/* The trip in the player's little screen.
+/* The trip: in the player's little screen, or in its own window when you click it.
  *
- * Built from what people say they see, in the order they tend to see it:
- *   1. form constants   Tunnels, spirals, honeycombs and cobwebs. They come from how the eye is wired
- *                       to the brain: plain stripes and honeycombs on the visual cortex look like these
- *                       from the inside (Kluver; Bressloff, Cowan et al. 2002). The brain's map is close to
- *                       a logarithm, so the shader draws the pattern in (log distance, angle).
- *   2. the flower       "Fractals, shapes, patterns" and vivid colours were the most common visuals in a
- *                       study of 3,778 DMT trip reports (Lawrence et al. 2022).
- *   3. the snakes       Winding line mazes, like Shipibo cloth and Pablo Amaringo's ayahuasca paintings.
- *   4. the room         15% of those reports had rooms, some of them "the waiting room"; 10% had a tunnel.
- *   5. the visitor      45% met somebody. Painters keep drawing the same two things: a face made of geometry
- *                       that fills the frame, and wings spread behind it (Alex Grey, Luke Brown, Robert Venosa).
- *                       It comes last because in the lab, too, presences only turn up once the space has gone 3D
- *                       (Sanders et al. 2026).
+ * Every picture is put together at random from the parts in jukebox-visuals.js, turned into a shader on the
+ * spot, and melts into the next one. The parts used lately are remembered in this browser, so the next visit
+ * gets different ones. It leans with the music: every picture picks for itself what the bass, the middle, the
+ * treble and the beat push on. All of it is eased, so nothing flashes.
  *
- * It breathes with the bass and turns with the beat. Nothing flashes. */
+ * To look at one picture: ?trip=1234 (any number) holds the one that number makes. */
 window.startTrip = function (canvas, calm) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+  const V = window.Visuals;
+  const gl = V && canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl) return null;
-  const SCENE = 16, FADE = 5;   // seconds each one lasts, and how long they melt into the next
-  const frag = `
-precision highp float;
-uniform vec2 res; uniform float t, bass, mid, high, turn; uniform float a, b, blend;
-#define PI 3.14159265
-#define TAU 6.2831853
-mat2 rot(float x){ float c=cos(x), s=sin(x); return mat2(c,-s,s,c); }
-vec3 pal(float x){ vec3 c = .5+.5*cos(TAU*(x+vec3(0.,.33,.67))); return pow(c, vec3(.75))*1.08; }
-float line(float v, float w){ return smoothstep(w, 0., abs(v)); }
+  const STAY = 20, MELT = 6;     // seconds a picture stays, and how long it melts into the next
+  const PLACE_CHANCE = 0.3;      // how often it's a 3D place instead of a flat picture
+  const REMEMBER = { patterns: 16, places: 7, warps: 8, colours: 7 };   // parts sit out this many turns
+  const DEEP = ['cortex', 'spiral', 'power', 'curved', 'room', 'floor_', 'inside', 'mobius', 'honey'];   // these run off to infinity: one per picture, or it turns to mush
+  const hold = new URLSearchParams(location.search).get('trip');
 
-// 1. stripes and honeycombs on the cortex, seen from inside
-vec3 forms(vec2 p){
-  float r = length(p)+1e-4, th = atan(p.y,p.x), l = log(r)*2.2 - t*.55 - turn*.35;
-  float n = 6.;
-  float hex = cos(n*1.1547*l) + cos(n*.57735*l + n*th) + cos(n*.57735*l - n*th);
-  float tun = 1.6*cos(n*l);
-  float spi = 1.6*cos(n*.8*l + 4.*th);
-  float web = 1.5*max(cos(n*l), cos(12.*th));
-  float k = mod(t*.11, 4.);
-  float v = mix(hex, spi, smoothstep(.6,1.,k)); v = mix(v, web, smoothstep(1.6,2.,k));
-  v = mix(v, tun, smoothstep(2.6,3.,k)); v = mix(v, hex, smoothstep(3.6,4.,k));
-  vec3 c = pal(v*.22 + l*.12 + th/TAU + t*.05);
-  c *= .35 + .75*smoothstep(-.9,.9,v + bass*.6);
-  c += pal(l*.2+.5)*line(v-.35,.16)*.6;
-  return c*smoothstep(0.,.22,r);
-}
-// 2. a kaleidoscope that keeps folding into itself
-vec3 flower(vec2 p){
-  float r = length(p), th = atan(p.y,p.x) + t*.07 + turn*.12, seg = TAU/10.;
-  th = abs(mod(th,seg)-seg*.5);
-  vec2 z = vec2(cos(th),sin(th))*r*(.62-.1*bass);
-  vec3 c = vec3(0.); float s = 1.;
-  for (int i=0;i<6;i++){
-    float f = float(i);
-    z = abs(z)-vec2(.42+.08*sin(t*.23+f), .2+.06*cos(t*.19+f*1.7));
-    z = rot(.62+.18*sin(t*.11+f*.5))*z*1.38; s *= 1.38;
-    float d = abs(length(z)-.5)/s;
-    c += pal(f*.13 + length(p)*.6 - t*.09)*(.0052+.0035*mid)/(d+.004);
+  /* ---------- picking the parts ---------- */
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem('trip-seen')) || {}; } catch (e) { /* private window: no memory */ }
+  function remember(kind, name) {
+    seen[kind] = [name].concat((seen[kind] || []).filter(n => n !== name)).slice(0, REMEMBER[kind]);
   }
-  c = 1.-exp(-c*.8); float g = dot(c,vec3(.33));
-  return max(vec3(0.), mix(vec3(g), c, 1.9)*1.1-.06);
-}
-// 3. winding mazes, two sets of coils sliding through each other
-vec3 snakes(vec2 p){
-  p *= 1.9; p.x = abs(p.x);
-  vec2 q = p;
-  for (int i=0;i<4;i++){ float f=float(i)+1.; q += vec2(sin(q.y*1.7*f*.6+t*.31+f), cos(q.x*1.9*f*.6-t*.27+f*2.))*(.36/f); }
-  float body = sin(q.x*7.+q.y*3. + t*.5 + turn*.5), coil = sin(q.y*8.-q.x*2.5 - t*.4);
-  float m = max(body, coil);
-  float scales = .5+.5*sin(q.x*46.)*sin(q.y*46.);
-  vec3 c = pal(.5*body*.3 + q.x*.16 + t*.06)*smoothstep(.1,.5,m)*(.55+.45*scales);
-  c += pal(q.y*.2+.4-t*.05)*line(m-.12,.13)*(.9+.4*high);
-  c += vec3(1.,.75,.25)*line(m-.72,.05)*.7;
-  return c + pal(q.y*.12+.7)*.1;
-}
-// 4. a room with no end, every wall covered
-vec3 room(vec2 p){
-  p = rot(.18*sin(t*.13))*p; p += .12*vec2(sin(t*.21),cos(t*.17));
-  vec2 h = vec2(1.15,.72)*(1.+.05*bass);
-  float tx = h.x/max(abs(p.x),1e-3), ty = h.y/max(abs(p.y),1e-3), z = min(tx,ty);
-  bool side = tx<ty;
-  vec2 uv = side ? vec2(z, p.y*z) : vec2(z, p.x*z);
-  uv.x += t*.7 + turn*.4;
-  vec2 g = fract(uv*1.6)-.5, id = floor(uv*1.6);
-  float d = abs(g.x)+abs(g.y), e = length(g);
-  float rings = .5+.5*cos(d*26. - t*1.3 + mod(id.x+id.y,2.)*PI);
-  vec3 c = pal(id.x*.09 + id.y*.17 + d*.7 + t*.04 + (side?.35:0.));
-  c *= .3+.8*rings;
-  c = mix(c, vec3(1.,.9,.6), smoothstep(.13,.1,e)*.8);
-  c = mix(c, vec3(.05,0.,.1), smoothstep(.075,.05,e));
-  c += vec3(.9,.7,.3)*line(max(abs(g.x),abs(g.y))-.48,.03);
-  float fog = exp(-z*.13);
-  vec3 end = pal(t*.05+length(p)*2.)*1.1;
-  return mix(end, c, fog);
-}
-// 5. somebody's here
-float eye(vec2 p, float open){ p.y /= open; return length(vec2(p.x, p.y*(1.+p.x*p.x*6.)+sign(p.y)*p.x*p.x*1.1)); }
-vec3 visitor(vec2 p){
-  p *= .8-.05*bass; p.y += .02*sin(t*.7);
-  vec2 q = vec2(abs(p.x), p.y);
-  // wings, feather on feather
-  vec2 w = q-vec2(.18,-.12); float wr = length(w), wa = atan(w.y,w.x);
-  float feather = sin(wr*24. - t*1.1 - turn*.6 + 3.*sin(wa*9.)), vein = cos(wa*22.+sin(wr*8.-t*.4)*.8);
-  vec3 c = pal(wr*.75 - t*.07 + wa*.14)*(.25+.55*smoothstep(-.2,.9,feather))*(.65+.35*vein);
-  c += pal(wa*.3+.2)*line(feather,.22)*.25;
-  // the face, built of little tiles
-  float face = length(q*vec2(1.45,1.)+vec2(0.,-.02)) + .1*smoothstep(0.,-.7,p.y)*q.x*4.;
-  float in_ = smoothstep(.66,.62,face);
-  vec2 tile = fract(rot(.785)*q*15.)-.5;
-  float contour = sin(face*34. - t*.8);
-  vec3 skin = pal(face*.8 + q.y*.35 + t*.05 + .55)*(.32+.4*smoothstep(-.5,.7,contour));
-  skin += pal(face+.1-t*.03)*smoothstep(.24,.1,length(tile))*(.28+.4*mid);
-  c = mix(c, skin, in_);
-  c += vec3(1.,.8,.35)*line(face-.64,.022);
-  // two eyes and a third one
-  float blink = .55*(1.-.93*smoothstep(.985,1.,sin(t*.61)))+.05*bass;
-  for (int i=0;i<2;i++){
-    vec2 e = i==0 ? q-vec2(.2,.06) : (p-vec2(0.,.34)).yx*1.35;
-    float d = eye(e, i==0?blink:blink*.9), r = length(e - .018*vec2(i==0?sin(t*.5)*sign(p.x):0.,cos(t*.4)));
-    float lid = smoothstep(.155,.145,d);
-    vec3 ball = mix(vec3(.96,.97,.9), pal(r*7. - t*.22), smoothstep(.1,.09,r));
-    ball *= .75+.35*cos(atan(e.y,e.x)*18.)*smoothstep(.1,.04,r);
-    ball *= smoothstep(.026+.012*bass,.036+.012*bass,r);
-    c = mix(c, ball, lid);
-    c += vec3(1.,.75,.3)*line(d-.16,.014)*1.1 + pal(d*3.-t*.1)*line(d-.2,.012)*.7;
+  function dice(seed) {   // the same number always gives the same picture
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
-  // nose and a jester's grin
-  c += vec3(1.,.8,.4)*line(q.x-.035-.05*smoothstep(.02,-.14,p.y),.012)*smoothstep(-.17,-.15,p.y)*smoothstep(.08,.0,p.y);
-  float grin = p.y+.33-q.x*q.x*1.7, wide = smoothstep(.27,.25,q.x);
-  float lips = line(grin,.045)*wide;
-  c = mix(c, vec3(.1,0.,.12), lips); c += vec3(1.,.95,.85)*lips*smoothstep(.2,.5,abs(sin(p.x*48.)))*smoothstep(.04,.01,abs(grin));
-  c += vec3(1.,.3,.45)*line(abs(grin)-.045,.012)*wide;
-  return c;
-}
-vec3 scene(float n, vec2 p){
-  if (n<.5) return forms(p); if (n<1.5) return flower(p); if (n<2.5) return snakes(p);
-  if (n<3.5) return room(p); return visitor(p);
-}
+  function pick(seed, fresh) {
+    const R = dice(seed), one = a => a[Math.floor(R() * a.length)], chance = c => R() < c;
+    const from = (kind, names) => {
+      const old = fresh ? seen[kind] || [] : [], left = names.filter(n => !old.includes(n));
+      return one(left.length ? left : names);
+    };
+    const W = Object.keys(V.WARPS), P = Object.keys(V.PATTERNS), four = () => [R(), R(), R(), R()];
+    const look = { seed, place: chance(PLACE_CHANCE) ? from('places', Object.keys(V.PLACES)) : '' };
+    look.a = from('patterns', P);
+    look.b = chance(0.62) ? from('patterns', P.filter(n => n !== look.a)) : '';
+    const w = [];
+    for (let i = 0, n = 1 + Math.floor(R() * 2.6); i < n; i++) w.push(from('warps', W.filter(x => !w.includes(x) && !(DEEP.includes(x) && w.some(y => DEEP.includes(y))))));
+    look.warps = w;
+    look.share = chance(0.5);                       // do both patterns bend together?
+    look.warpB = from('warps', W);
+    look.mix = one(['paint', 'mask', 'bend', 'lines', 'light']);
+    look.finish = one(['flat', 'glass', 'glass', 'neon', 'ink', 'satin']);
+    look.echo = one(['none', 'none', 'in', 'out', 'spin', 'smear']);
+    look.fold = look.place && chance(0.35) ? 3 + Math.floor(R() * 6) : 0;
+    look.skin = chance(0.65);                       // does the pattern cover the walls of the place?
+    const names = V.COLOURS.map(c => c[0]), c1 = from('colours', names), c2 = chance(0.55) ? c1 : one(names);
+    look.colours = [c1, c2];
+    look.shift = [R() - 0.5, R() - 0.5];
+    look.r = Array.from({ length: 7 }, four);       // each part's own numbers
+    look.size = 0.75 + R() * 0.7;
+    look.speed = 0.7 + R() * 0.6;
+    look.spin = (R() - 0.5) * 0.5;
+    look.feel = [0.03 + R() * 0.09, R() * 0.2, 0.3 + R() * 0.9, 0.1 + R() * 0.5];   // zoom, colour, lines, bend
+    return look;
+  }
+
+  /* ---------- turning the parts into a shader ---------- */
+  const f = x => { const s = String(+x.toFixed(4)); return /[.e]/.test(s) ? s : s + '.'; };
+  const v3 = a => 'vec3(' + a.map(f).join(',') + ')', v4 = a => 'vec4(' + a.map(f).join(',') + ')';
+  function shader(look) {
+    const used = {}, code = [];
+    const warp = n => { if (!used['w' + n]) { used['w' + n] = 1; code.push('vec2 w_' + n + '(vec2 p,vec4 r){ ' + V.WARPS[n] + ' }'); } return 'w_' + n; };
+    const pattern = n => { if (!used['p' + n]) { used['p' + n] = 1; code.push('vec4 p_' + n + '(vec2 p,vec4 r){ ' + V.PATTERNS[n] + ' }'); } return 'p_' + n; };
+    const bend = look.warps.map((n, i) => 'p=' + warp(n) + '(p,' + v4(look.r[i]) + ');').join(' ');
+    const A = q => pattern(look.a) + '(' + q + ',' + v4(look.r[3]) + ')';
+    const B = q => pattern(look.b) + '(' + q + ',' + v4(look.r[4]) + ')';
+    const pal = (name, i) => {
+      const c = V.COLOURS.find(x => x[0] === names(look)[i]), turn = look.shift[i] * c[5];
+      return 'vec3 ' + name + '(float x){ return ' + v3(c[1]) + '+' + v3(c[2]) + '*cos(TAU*(' + v3(c[3]) + '*x+' + v3(c[4].map(d => d + turn)) + ')); }';
+    };
+    // look.a in the bent space, with look.b on top: colour position, light, lines, tile number, and b's lines
+    const field = ['float two; vec4 field(vec2 p){ vec2 o=p; ' + bend + ' two=0.; vec4 a;'];
+    if (look.b) {
+      const q = look.share ? 'p' : warp(look.warpB) + '(o*' + f(look.size) + ',' + v4(look.r[5]) + ')';
+      field.push('vec4 b=' + B(q) + ';', {
+        paint: 'a=' + A('p') + '; a.x+=b.x*.7; a.y*=.55+.55*b.y;',
+        mask: 'a=' + A('p') + '; float m=smoothstep(.35,.65,b.y); a=mix(a,vec4(b.x+.5,b.y*.55+.1,b.z,b.w),m); two=line(b.y-.5,.06);',
+        bend: 'a=' + A('p+(b.y-.5)*(.25+.35*M.w*bass)*vec2(cos(b.x*6.),sin(b.x*6.))') + ';',
+        lines: 'a=' + A('p') + '; two=b.z; a.y*=1.-.4*b.z;',
+        light: 'a=' + A('p') + '; a.y=mix(a.y,a.y*b.y*1.7,.8); a.w+=b.w*.5;'
+      }[look.mix]);
+    } else field.push('a=' + A('p') + ';');
+    code.push(field.join(' ') + ' return a; }');
+    const paint = {
+      flat: 'c=palA(x)*(.16+.95*s)+palB(x+.45)*e*.55*L;',
+      satin: 'c=mix(palB(x+.3)*.35,palA(x),smoothstep(.05,.95,s)); c+=palA(x+.12)*pow(s,4.)*.35+palB(x+.5)*e*.4*L;',
+      neon: 'c=palA(x)*s*s*.42; c+=palB(x+.3)*e*1.25*L;',
+      ink: 'c=palA(x)*(.3+.8*s); c*=1.-.92*smoothstep(.1,.8,e); c+=palB(x+.5)*.12*L*s;',
+      glass: 'c=palA(x)*(.2+.8*s);'
+    };
+    const flat = `
+vec3 flat_(vec2 p){
+  vec4 a=field(p); float x=a.x+a.w+mid*M.y+T*.025, s=clamp(a.y,0.,1.2), e=clamp(a.z,0.,1.), tt=two, L=.75+high*M.z; vec3 c;
+  // where it gets finer than the screen can show, settle down instead of sparkling
+  float busy=smoothstep(.35,1.3,fwidth(a.x)*1.4+fwidth(a.y)); s=mix(s,.45,busy); e*=1.-busy;
+  ${paint[look.finish]}
+  c+=palB(x+.2)*tt*.6*L;
+  ${look.finish === 'glass' ? `
+  float h=a.y+a.z*.35; vec2 k=vec2(.006,0.);
+  vec4 ax=field(p+k.xy), ay=field(p+k.yx);
+  vec3 n=normalize(vec3(-(ax.y+ax.z*.35-h),-(ay.y+ay.z*.35-h),.055)); n=mix(n,vec3(0.,0.,1.),busy*.8);
+  vec3 l=normalize(vec3(sin(T*.23)*.7,.6,.75)); float d=max(dot(n,l),0.), sp=pow(max(dot(reflect(-l,n),vec3(0.,0.,1.)),0.),26.);
+  c=c*(.35+.85*d)+palB(x+n.x*.3+.5)*sp*.75*L+palA(x+n.y*.5)*pow(1.-n.z,2.)*.4;` : ''}
+  return c; }`;
+    let body = '';
+    if (look.place) {
+      const [map, path] = V.PLACES[look.place], orbit = path === 'ORBIT';
+      code.push('vec3 path(float z){ return ' + (orbit ? 'vec3(0.,0.,z)' : path) + '; }');
+      code.push('float glow; float map(vec3 p){ ' + map + ' }');
+      body = `
+vec3 place(vec2 p){
+  ${look.fold ? 'float fa=atan(p.y,p.x)+T*.03, fs=TAU/' + f(look.fold) + '; fa=abs(mod(fa,fs)-fs*.5); p=vec2(cos(fa),sin(fa))*length(p);' : ''}
+  float go=T*.55; vec3 ro,f;
+  ${orbit ? 'float an=T*.13; ro=vec3(sin(an)*cos(T*.07)*1.,sin(T*.09)*.5,cos(an))*(2.75-.25*bass); f=normalize(-ro);'
+      : 'ro=path(go); f=normalize(path(go+.7)-ro);'}
+  vec3 r=normalize(cross(vec3(sin(T*.05)*.5,1.,0.),f)), u=cross(f,r);
+  vec3 rd=normalize(f*(1.25-.3*M.w*bass*.5)+p.x*r+p.y*u);
+  float d=0.,h=0.; int n=0; bool hit=false; vec3 halo=vec3(0.);
+  for(int i=0;i<76;i++){ n=i; vec3 q=ro+rd*d; h=map(q); if(h<.0012+.0012*d){ hit=true; break; } halo+=palB(glow*.3+T*.03)*.0045/(.03+abs(h)); d+=h; if(d>15.) break; }
+  vec3 back=${orbit ? 'flat_(p*1.1)*.38' : 'palA(T*.03+length(p)*.25)*.3'}, c=back;
+  if(hit){
+    vec3 q=ro+rd*d; vec2 e=vec2(.0015+.0008*d,0.);
+    map(q); float g=glow;
+    vec3 nn=normalize(vec3(map(q+e.xyy)-map(q-e.xyy),map(q+e.yxy)-map(q-e.yxy),map(q+e.yyx)-map(q-e.yyx))+1e-6);
+    vec3 l=normalize(vec3(sin(T*.2),.8,-.4)-rd*.7);
+    float di=.5+.5*dot(nn,l), sp=pow(max(dot(reflect(rd,nn),l),0.),22.), fr=pow(1.-max(dot(-rd,nn),0.),3.), ao=1.-float(n)/76.;
+    float x=g*.32+d*.05+T*.03+mid*M.y; float s=1.,ed=0.;
+    ${look.skin ? `vec3 an3=abs(nn); vec2 uv=an3.x>an3.y&&an3.x>an3.z?q.yz:an3.y>an3.z?q.xz:q.xy;
+    vec4 t4=${A('uv*' + f(orbit ? 2.2 : 1.1))}; float far=smoothstep(9.,2.,d); s=mix(.7,.35+.8*clamp(t4.y,0.,1.),far); ed=t4.z*far; x+=t4.x*.35+t4.w*.4;` : ''}
+    c=palA(x)*(.12+.95*di*di)*s*(.35+.65*ao)+palB(x+.4)*(sp*.7+ed*.5)*(.8+high*M.z*.6)+palB(x+.15)*fr*.55;
+    c=mix(c,back,smoothstep(3.,15.,d));
+  }
+  return c+halo*(.22+.3*high*M.z); }`;
+    }
+    return `#version 300 es
+precision highp float; precision highp int;
+uniform vec2 res; uniform float T, bass, mid, high, turn; uniform vec4 M; out vec4 o;
+#define R0 ${v4(look.r[6])}
+${V.HELP}
+${pal('palA', 0)}
+${pal('palB', 1)}
+${code.join('\n')}
+${flat}
+${body}
 void main(){
-  vec2 p = (gl_FragCoord.xy-.5*res)/res.y*2.;
-  p *= 1.+.02*sin(t*.9+length(p)*3.);                       // everything breathes
-  vec3 c = scene(a,p);
-  if (blend>.001) {                                        // melt: the new one pushes through in patches
-    vec3 d = scene(b,p);
-    float n = .5+.25*sin(p.x*3.1+t*.6+sin(p.y*4.))+.25*sin(p.y*3.7-t*.5+sin(p.x*3.));
-    c = mix(c,d,smoothstep(n*.7,n*.7+.3,blend));
-  }
-  c *= .92+.12*bass;
-  gl_FragColor = vec4(c,1.);
+  vec2 p=(gl_FragCoord.xy-.5*res)/res.y*2.;
+  p*=(1.+.015*sin(T*.7+length(p)*3.))*(1.-M.x*bass);          // everything breathes
+  p=rot(turn*${f(look.spin)})*p;
+  vec3 c=${look.place ? 'place(p)' : 'flat_(p*' + f(look.size) + ')'};
+  if(any(isnan(c))||any(isinf(c))) c=vec3(0.);
+  o=vec4(clamp(c,0.,1.6)/1.6,1.);
 }`;
-  const make = (type, src) => {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-    return s;
-  };
-  let prog;
-  try {
-    prog = gl.createProgram();
-    gl.attachShader(prog, make(gl.VERTEX_SHADER, 'attribute vec2 v; void main(){ gl_Position = vec4(v,0.,1.); }'));
-    gl.attachShader(prog, make(gl.FRAGMENT_SHADER, frag));
+  }
+  const names = look => look.colours;
+
+  /* ---------- WebGL chores ---------- */
+  const later = gl.getExtension('KHR_parallel_shader_compile');   // lets the browser build the next one without a hitch
+  const VERT = '#version 300 es\nin vec2 v; void main(){ gl_Position=vec4(v,0.,1.); }';
+  function build(frag) {
+    const prog = gl.createProgram();
+    [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]].forEach(([type, src]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); gl.deleteShader(s);
+      if (type === gl.FRAGMENT_SHADER) prog.frag = s;
+    });
+    gl.bindAttribLocation(prog, 0, 'v');
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  } catch (e) { console.warn('the trip needs WebGL:', e.message); return null; }
-  gl.useProgram(prog);
+    return prog;
+  }
+  function finish(prog) {
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { prog.why = gl.getProgramInfoLog(prog); return false; }
+    prog.u = {};
+    for (let i = 0, n = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(prog, i).name; prog.u[a] = gl.getUniformLocation(prog, a); }
+    return true;
+  }
+  // the melt, the echo and the last touch-up
+  const MIX = build(`#version 300 es
+precision highp float; uniform sampler2D A,B,old; uniform vec2 res; uniform float blend,T,dt,bass; uniform vec4 E; out vec4 o;
+void main(){
+  vec2 uv=gl_FragCoord.xy/res; vec3 c=texture(A,uv).rgb;
+  if(blend>.001){                                              // the new one pushes through in patches
+    vec2 p=(uv-.5)*vec2(res.x/res.y,1.)*2.; float n=.5+.25*sin(p.x*3.1+T*.6+sin(p.y*4.))+.25*sin(p.y*3.7-T*.5+sin(p.x*3.));
+    float k=smoothstep(n*.7,n*.7+.3,blend); vec2 push=vec2(cos(n*9.),sin(n*9.))*.05*k*(1.-k);
+    c=mix(texture(A,uv+push).rgb,texture(B,uv-push).rgb,k);
+  }
+  if(E.x>0.){                                                  // what was there a moment ago, drifting off
+    vec2 q=(uv-.5)*vec2(res.x/res.y,1.); float a=E.z*dt, z=1.+E.y*dt*(1.+bass); q=mat2(cos(a),-sin(a),sin(a),cos(a))*q*z;
+    q+=E.w*dt*vec2(sin(q.y*9.+T),cos(q.x*9.-T)); vec3 was=texture(old,q/vec2(res.x/res.y,1.)+.5).rgb;
+    float a2=.8*dt; was=mix(was,was.gbr,min(a2,.2));
+    c=max(c,mix(c,was,E.x)*exp(-dt*1.6)-.004);
+  }
+  o=vec4(c,1.);
+}`);
+  // how bright the whole picture is (a), and how bright it's been lately (b). SHOW evens out any jump between the two.
+  const METER = build(`#version 300 es
+precision highp float; uniform sampler2D A,old; uniform float dt; out vec4 o;
+void main(){ float m=0.; for(int y=0;y<12;y++)for(int x=0;x<16;x++) m+=dot(texture(A,(vec2(x,y)+.5)/vec2(16.,12.)).rgb,vec3(.3,.6,.1)); m/=192.;
+  vec4 q=texture(old,vec2(.5)); float was=q.b+q.a/255.; was=was<=0.?m:mix(was,m,min(1.,dt*.7));
+  float k=floor(was*255.)/255.; float j=floor(m*255.)/255.; o=vec4(j,(m-j)*255.,k,(was-k)*255.); }`);
+  const SHOW = build(`#version 300 es
+precision highp float; uniform sampler2D A,lit; uniform vec2 res; uniform float bass; out vec4 o;
+void main(){ vec2 uv=gl_FragCoord.xy/res; vec4 L=texture(lit,vec2(.5)); float even=clamp((L.b+L.a/255.+.02)/(L.r+L.g/255.+.02),.35,1.8);
+  vec3 c=texture(A,uv).rgb*1.6*even; vec2 q=uv-.5;
+  c=c*(1.-dot(q,q)*.45)*(.95+.1*bass); c=c/(1.+max(c-.75,0.)*.8); float g=dot(c,vec3(.3,.6,.1)); o=vec4(mix(vec3(g),c,1.18),1.); }`);
+  if (!finish(MIX) || !finish(SHOW) || !finish(METER)) { console.warn('the trip needs WebGL 2:', MIX.why || SHOW.why || METER.why); return null; }
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
-  gl.bindAttribLocation(prog, 0, 'v');
-  gl.vertexAttribPointer(gl.getAttribLocation(prog, 'v'), 2, gl.FLOAT, false, 0, 0);
-  const u = {};
-  ['res', 't', 'bass', 'mid', 'high', 'turn', 'a', 'b', 'blend'].forEach(n => { u[n] = gl.getUniformLocation(prog, n); });
-
-  // ?trip=1 to ?trip=5 in the address holds one scene still, for looking at
-  const hold = parseInt(new URLSearchParams(location.search).get('trip'), 10);
-  let time = Math.random() * 200, clock = 0, turn = 0;
-  const soft = { bass: 0, mid: 0, high: 0 };
-  return function draw(sound, beat, dt, playing) {
-    // paused, it doesn't stop, it just gets sleepy
-    const pace = (playing ? 1 : 0.25) * (calm ? 0.3 : 1);
-    for (const k in soft) soft[k] += (sound[k] * (calm ? 0.3 : 1) - soft[k]) * Math.min(1, dt * 7);   // eased, so nothing jolts
-    time += dt * pace * (0.8 + soft.bass * 0.7);
-    clock += dt * (playing ? 1 : 0.25);
-    turn += dt * pace * (beat === null ? 0.5 : Math.pow(1 - beat, 2) * 1.6);   // a push on every beat that fades
-    const n = Math.floor(clock / SCENE), into = clock / SCENE % 1 * SCENE;
-    const one = hold >= 1 && hold <= 5;
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(u.res, canvas.width, canvas.height);
-    gl.uniform1f(u.t, time); gl.uniform1f(u.turn, turn);
-    gl.uniform1f(u.bass, soft.bass); gl.uniform1f(u.mid, soft.mid); gl.uniform1f(u.high, soft.high);
-    gl.uniform1f(u.a, one ? hold - 1 : n % 5); gl.uniform1f(u.b, (n + 1) % 5);
-    gl.uniform1f(u.blend, one ? 0 : Math.max(0, (into - (SCENE - FADE)) / FADE));
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  function target() {
+    const t = { tex: gl.createTexture(), fbo: gl.createFramebuffer(), w: 0, h: 0 };
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT], [gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+    return t;
+  }
+  function size(t, w, h) {
+    if (t.w === w && t.h === h) return;
+    t.w = w; t.h = h;
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+  }
+  const sceneA = target(), sceneB = target(), tiny = target();
+  let now = target(), old = target(), lit = target(), wasLit = target();
+  size(lit, 1, 1); size(wasLit, 1, 1);
+  const set = (prog, vals) => { for (const k in vals) { const at = prog.u[k], v = vals[k]; if (at) v.length ? gl['uniform' + v.length + 'fv'](at, v) : gl.uniform1f(at, v); } };
+  function draw(prog, to, w, h, vals, textures) {
+    gl.useProgram(prog);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.fbo : null);
+    gl.viewport(0, 0, w, h);
+    set(prog, Object.assign({ res: [w, h] }, vals));
+    (textures || []).forEach(([name, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.uniform1i(prog.u[name], i); });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
+  }
+
+  /* ---------- the next picture gets built while this one plays ---------- */
+  const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
+  let cur = null, next = null, tries = 0;
+  function begin() {
+    const seed = hold !== null ? parseInt(hold, 10) || 0 : random(), look = pick(seed, hold === null);
+    next = { look, prog: build(shader(look)), born: performance.now(), ready: false, time: 20 + dice(seed + 1)() * 300, turn: 0 };
+  }
+  const feed = (s, extra) => Object.assign({ T: s.time, turn: s.turn, M: s.look.feel, bass: 0.3, mid: 0.3, high: 0.3 }, extra);
+  function good(s) {   // a tiny copy first: too dark, too bright or nothing going on means try another
+    size(tiny, 64, 36);
+    const px = new Uint8Array(64 * 36 * 4);
+    for (const at of [0, 9]) {
+      draw(s.prog, tiny, 64, 36, feed(Object.assign({}, s, { time: s.time + at })));
+      gl.readPixels(0, 0, 64, 36, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let sum = 0, sq = 0, rough = 0;
+      const n = 64 * 36, lum = i => (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.6 + px[i * 4 + 2] * 0.1) / 160;
+      for (let i = 0; i < n; i++) { const l = lum(i); sum += l; sq += l * l; if (i % 64) rough += Math.abs(l - lum(i - 1)); }
+      const mean = sum / n, dev = Math.sqrt(Math.max(0, sq / n - mean * mean));
+      s.look.stats = [mean, dev, rough / n].map(v => +v.toFixed(3));
+      if (mean < 0.1 || mean > 0.86 || dev < 0.062 || rough / n < 0.014 || rough / n > dev) return false;   // the last one is TV snow
+    }
+    return true;
+  }
+  function check() {
+    if (!next) { begin(); return; }
+    if (next.ready || next.born === Infinity) return;
+    if (later ? !gl.getProgramParameter(next.prog, later.COMPLETION_STATUS_KHR) : cur && performance.now() - next.born < 1500) return;
+    const ok = finish(next.prog);
+    if (!ok) console.warn('a visual didn\'t build:', gl.getShaderInfoLog(next.prog.frag) || next.prog.why, JSON.stringify(next.look));
+    if (ok && ((next.look.fine = good(next)) || hold !== null || ++tries > 8)) { next.ready = true; tries = 0; return; }
+    gl.deleteProgram(next.prog);
+    next = null;
+    if (!ok && hold !== null) next = { ready: false, born: Infinity, prog: MIX, look: {} };
+  }
+  function arrive() {   // the next one is all the way in
+    if (cur) gl.deleteProgram(cur.prog);
+    cur = next; next = null; age = 0; melt = 0; rush = false;
+    const l = cur.look;
+    if (hold === null) {
+      if (l.place) remember('places', l.place);
+      if (!l.place || l.skin) remember('patterns', l.a);
+      if (!l.place && l.b) remember('patterns', l.b);
+      if (!l.place) l.warps.forEach(w => remember('warps', w));
+      remember('colours', l.colours[0]);
+      try { localStorage.setItem('trip-seen', JSON.stringify(seen)); } catch (e) { /* fine */ }
+    }
+    canvas.dataset.now = JSON.stringify(l);   // what you're looking at, for the curious
+  }
+
+  const ECHO = { none: [0, 0, 0, 0], in: [0.82, -0.45, 0, 0], out: [0.82, 0.45, 0.1, 0], spin: [0.8, -0.12, 0.7, 0], smear: [0.86, -0.1, 0, 0.12] };
+  let age = 0, melt = 0, rush = false, quality = 1, slow = 0, frames = 0, spent = 0, echo = [0, 0, 0, 0];
+  const soft = { bass: 0, mid: 0, high: 0 };
+  function frame(sound, beat, dt, playing) {
+    if (gl.isContextLost()) return;
+    // paused, it doesn't stop, it just gets sleepy
+    const ease = calm ? 0.3 : 1, pace = (playing ? 1 : 0.25) * ease;
+    for (const k in soft) soft[k] += ((sound[k] || 0) * ease - soft[k]) * Math.min(1, dt * 5);
+    const step = dt * pace * (0.75 + soft.bass * 0.6), push = dt * pace * (beat === null ? 0.4 : Math.pow(1 - beat, 2) * 1.3);   // a nudge on every beat that fades
+    check();
+    if (!cur) { if (next && next.ready) arrive(); else return; }
+    if (hold === null) {
+      age += dt * (playing ? 1 : 0.4);
+      if ((age > STAY || rush) && next && next.ready) {
+        melt += dt / (rush ? 1.6 : MELT);
+        if (melt >= 1) arrive();
+      }
+    }
+    [cur, next].forEach(s => { if (s && s.look.speed) { s.time += step * s.look.speed; s.turn += push; } });
+
+    // big windows on slow machines: draw it smaller and stretch it, so it stays smooth
+    spent += dt; frames++;
+    if (spent > 1) {
+      const fps = frames / spent;
+      if (fps < 40 && quality > 0.3) quality = Math.max(0.3, quality * 0.8); else if (fps > 56 && quality < 1 && ++slow > 6) { quality = Math.min(1, quality * 1.12); slow = 0; }
+      spent = frames = 0;
+    }
+    const w = Math.max(2, Math.round(canvas.width * quality)), h = Math.max(2, Math.round(canvas.height * quality));
+    [sceneA, sceneB, now, old].forEach(t => size(t, w, h));
+    draw(cur.prog, sceneA, w, h, feed(cur, soft));
+    if (melt > 0) draw(next.prog, sceneB, w, h, feed(next, soft));
+    const want = ECHO[(melt > 0.5 ? next : cur).look.echo];
+    echo = echo.map((v, i) => v + (want[i] - v) * Math.min(1, dt * 0.8));
+    draw(MIX, now, w, h, { blend: melt, T: cur.time, dt: Math.min(dt, 0.05) * ease, bass: soft.bass, E: echo[0] > 0.02 && !calm ? echo : [0, 0, 0, 0] }, [['A', sceneA], ['B', sceneB], ['old', old]]);
+    draw(METER, lit, 1, 1, { dt: Math.min(dt, 0.1) }, [['A', now], ['old', wasLit]]);
+    draw(SHOW, null, canvas.width, canvas.height, { bass: soft.bass }, [['A', now], ['lit', lit]]);
+    [lit, wasLit] = [wasLit, lit];
+    [now, old] = [old, now];
+  }
+  frame.next = () => { rush = true; };   // had enough of this one
+  return frame;
 };
