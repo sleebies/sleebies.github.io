@@ -27,6 +27,13 @@
     { name: 'red', src: '', frames: 0, beats: 4 },
     { name: 'yellow', src: '', frames: 0, beats: 4 }
   ];
+  // The dance all three can do once they're all there. They stop their own, do this, then go back.
+  //   src: one strip with all three in it, or three strips: ['white.png', 'red.png', 'yellow.png']
+  //   One strip fills the box around their three spots (586 x 569 on a computer, feet at the bottom).
+  //   loops: how many times they do it before going back
+  const TOGETHER = { src: '', frames: 0, beats: 4, loops: 2 };
+  const TOGETHER_CHANCE = 0.3;  // the chance they do it, each time below, while all three are there
+  const BAR = 4;                // it starts on a multiple of this many beats
   const FIRST_LOOK = [2, 6];    // seconds into a song before anyone might show up
   const LOOK_EVERY = 15;        // then another chance this often
   const CHANCE = 0.25;          // each dancer's chance, each time
@@ -34,18 +41,24 @@
   const GREEN = [56, 224, 32];  // the scope's colour when a song has no picture, straight from the ref
 
   const $ = id => document.getElementById(id);
-  const ask = new URLSearchParams(location.search);   // for testing: ?dance=all, ?trip=1-5, ?date=12-25
+  const ask = new URLSearchParams(location.search);   // for testing: ?dance=all or together, ?trip=1-5, ?date=12-25
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = $('stage'), SONGS = window.SONGS || [];
   const tell = msg => parent.postMessage(Object.assign({ sleepyz: 'press' }, msg), '*');
+  // the special dance as dancers of its own: spot 0-2 is one figure's place, -1 is the box around all three
+  const trio = [].concat(TOGETHER.src || []).map((src, i, a) => ({ src, frames: TOGETHER.frames, beats: TOGETHER.beats, spot: a.length > 1 ? i : -1 }));
+  DANCERS.forEach((d, i) => { d.spot = i; });
   let look = PC, scale = 1;
   let p = { time: 0, duration: 0, paused: true, sound: { wave: [], bass: 0, mid: 0, high: 0 } };
 
   /* ---------- fit the window ---------- */
   const place = (el, b) => { el.style.left = b[0] + 'px'; el.style.top = b[1] + 'px'; if (b[2]) { el.style.width = b[2] + 'px'; el.style.height = b[3] + 'px'; } };
-  function stand(d, i) {   // feet on the ref's spot, as tall as the ref, however wide the frames are
+  function stand(d) {   // feet on the ref's spot, as tall as the ref, however wide the frames are
     if (!d.el) return;
-    const [x, y, w, h] = look.dancers[i], wide = d.strip ? h * d.strip.naturalWidth / d.frames / d.strip.naturalHeight : w;
+    const all = look.dancers, left = all[0][0], top = Math.min(...all.map(s => s[1]));
+    const [x, y, w, h] = d.spot < 0
+      ? [left, top, all[2][0] + all[2][2] - left, Math.max(...all.map(s => s[1] + s[3])) - top] : all[d.spot];
+    const wide = d.strip ? h * d.strip.naturalWidth / d.frames / d.strip.naturalHeight : w;
     place(d.el, [x + (w - wide) / 2, y, wide, h]);
   }
   function sharp(canvas, w, h) {   // as many real pixels as it covers on screen
@@ -72,7 +85,7 @@
     place($('wa-list'), look.list);
     place($('cover'), look.cover);
     place($('scope'), look.scope);
-    DANCERS.forEach(stand);
+    [...DANCERS, ...trio].forEach(stand);
     Skin.playlist(sharp($('wa-list-skin'), look.list[2], look.list[3]), look.list[2], look.list[3], look.bar);
     const trip = $('wa-trip'), dpr = Math.min(window.devicePixelRatio || 1, 2);
     trip.width = Math.round(325 * scale * dpr); trip.height = Math.round(145 * scale * dpr);
@@ -321,34 +334,49 @@
   }
 
   /* ---------- dancing ---------- */
-  const everybody = ask.get('dance') === 'all';
+  const together = ask.get('dance') === 'together', everybody = together || ask.get('dance') === 'all';
   let beat = null, canDance = false, next = 0, heard = 0;
-  DANCERS.forEach((d, i) => {
+  let special = null;   // the beat the special dance starts on, when they're doing it or about to
+  [...DANCERS, ...trio].forEach(d => {
     if (!d.src) return;
     d.el = document.createElement('div');
-    d.el.className = 'dancer';
+    d.el.className = trio.includes(d) ? 'dancer trio' : 'dancer';
     d.el.setAttribute('aria-hidden', 'true');
     const strip = new Image();
     strip.alt = '';
-    strip.onload = () => { d.el.appendChild(strip); d.strip = strip; stand(d, i); };
+    strip.onload = () => { d.el.appendChild(strip); d.strip = strip; stand(d); };
     strip.style.width = d.frames * 100 + '%';
     strip.src = d.src;
     stage.appendChild(d.el);
   });
+  const trioReady = () => trio.length > 0 && trio.every(d => d.strip) && DANCERS.every(d => d.on && d.strip);
+  function step(d, b) {   // b = beats since its loop began
+    if (!d.strip) return;
+    const loop = ((b / d.beats) % 1 + 1) % 1, frame = Math.floor(loop * d.frames + 0.001) % d.frames;
+    if (frame !== d.frame) { d.frame = frame; d.strip.style.transform = 'translateX(' + -frame / d.frames * 100 + '%)'; }
+  }
   function dance(dt) {
+    const now = beat(p.time), length = TOGETHER.beats * TOGETHER.loops;
     if (canDance && !p.paused) {
       heard += dt;
       if (heard >= next) {
-        next = heard + LOOK_EVERY;
+        next = heard + (together ? 1 : LOOK_EVERY);
         DANCERS.forEach(d => { if (everybody || Math.random() < CHANCE) d.on = true; });
+        if (special === null && trioReady() && (together || Math.random() < TOGETHER_CHANCE)) special = (Math.floor(now / BAR) + 1) * BAR;
       }
     }
+    // done, or somebody skipped to another part of the song
+    if (special !== null && (now >= special + length || now < special - BAR - 0.01)) special = null;
+    const all = special !== null && now >= special;
     DANCERS.forEach(d => {
       if (!d.el) return;
       d.el.classList.toggle('on', !!d.on);
-      if (!d.strip || !d.on) return;
-      const loop = ((beat(p.time) / d.beats) % 1 + 1) % 1, frame = Math.floor(loop * d.frames + 0.001) % d.frames;
-      if (frame !== d.frame) { d.frame = frame; d.strip.style.transform = 'translateX(' + -frame / d.frames * 100 + '%)'; }
+      d.el.style.visibility = all ? 'hidden' : '';
+      if (d.on) step(d, now);
+    });
+    trio.forEach(d => {
+      d.el.classList.toggle('on', all);
+      if (all) step(d, now - special);
     });
   }
 
@@ -362,6 +390,7 @@
     beat = beatCounter(song);
     canDance = !!song.dance && !calm;
     DANCERS.forEach(d => { d.on = false; });
+    special = null;
     heard = 0;
     next = everybody ? 0 : FIRST_LOOK[0] + Math.random() * (FIRST_LOOK[1] - FIRST_LOOK[0]);
   }

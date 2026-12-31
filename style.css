@@ -534,5 +534,6 @@ h1 span { font-family: inherit; }
 #cover.none { background: #050505 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 379 379' fill='none' stroke='%23ff0000' stroke-opacity='.45' stroke-width='9'%3E%3Cpath d='M206 24 50 291h312zM253 28 28 247l305 81zM288 44 16 200l272 156z'/%3E%3C/svg%3E") center / 55% no-repeat; }
 #prop { object-fit: contain; object-position: bottom; pointer-events: none; }
 .dancer { overflow: hidden; opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+.dancer.trio { transition: none; }   /* the dance all three do: swaps in right on the beat */
 .dancer.on { opacity: 1; }
 .dancer img { display: block; height: 100%; max-width: none; }
