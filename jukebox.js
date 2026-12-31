@@ -106,7 +106,7 @@
   function fitBig() {
     if (!bigAt) bigAt = look.big.slice();
     place(big, bigAt);
-    if (!big.hidden && !document.fullscreenElement) Skin.win(sharp($('wa-big-skin'), bigAt[2], bigAt[3]), bigAt[2], bigAt[3], look.bar, 'WINAMP VISUALS');
+    if (!big.hidden && !document.fullscreenElement) Skin.win(sharp($('wa-big-skin'), bigAt[2], bigAt[3]), bigAt[2], bigAt[3], look.bar, 'TRIP');
     const seen = film.parentNode.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, big.hidden ? 2 : 1.5);
     const w = Math.max(2, Math.round(seen.width * dpr)), h = Math.max(2, Math.round(seen.height * dpr));
     if (film.width !== w) film.width = w;
