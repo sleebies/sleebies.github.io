@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sleepyz2002 · jukebox</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="songs.js"></script>
+  <script src="beats.js"></script>
+  <script src="music.js"></script>
+</head>
+<body class="jukebox-page">
+  <!-- Where everything stands and how big it is: LAYOUT in jukebox.js.
+       The player's looks: jukebox-skin.js. The trip in its little screen: jukebox-trip.js. -->
+  <main id="stage">
+    <section id="wa-main" aria-label="player">
+      <canvas id="wa-skin" aria-hidden="true"></canvas>
+      <canvas id="wa-trip" aria-hidden="true"></canvas>
+      <div id="wa-title"><span></span></div>
+      <input id="wa-find" type="text" placeholder="find a song" aria-label="find a song" autocomplete="off" spellcheck="false" hidden>
+      <input id="wa-seek" type="range" min="0" max="1000" value="0" aria-label="how far into the song">
+    </section>
+    <section id="wa-list" aria-label="playlist">
+      <canvas id="wa-list-skin" aria-hidden="true"></canvas>
+      <ol id="wa-songs"></ol>
+    </section>
+    <div id="cover"></div>
+    <canvas id="scope" aria-hidden="true"></canvas>
+    <img id="prop" alt="" hidden>
+  </main>
+  <div class="corner left"><a href="./">back</a></div>
+  <script src="jukebox-skin.js"></script>
+  <script src="jukebox-trip.js"></script>
+  <script src="jukebox.js"></script>
+</body>
+</html>
