@@ -27,6 +27,7 @@ jobs:
           mkdir _site
           cp *.html *.css *.js _site/
           cp -r slideshow souls images photos _site/
+          if [ -d covers ]; then cp -r covers _site/; fi   # song pictures for the jukebox
           # Neocities sends no cache rules, so browsers keep old copies for a while.
           # Tag every page and its local scripts/styles with this build so they refresh.
           V=${GITHUB_SHA::8}
