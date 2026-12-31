@@ -94,7 +94,7 @@
         '<button id="mp-prev" type="button">prev</button>' +
         '<button id="mp-play" type="button">play</button>' +
         '<button id="mp-next" type="button">next</button>' +
-        '<span id="mp-title"></span>' +
+        '<button id="mp-title" type="button" title="open the jukebox"></button>' +
         '<span id="mp-cur">0:00</span>' +
         '<input id="mp-seek" type="range" min="0" max="1000" value="0" aria-label="seek">' +
         '<span id="mp-dur">0:00</span>' +
@@ -153,13 +153,16 @@
       store.set('song', index);
       if (autoplay) play();
     }
+    var shuffle = true, repeat = false;          // the jukebox has buttons for these
     function next() {
+      if (!shuffle) { load((current + 1) % SONGS.length, true); return; }
       pos++;
       if (pos >= order.length) { order = reshuffle(current); pos = 0; }
       load(order[pos], true);
     }
     function prev() {
-      if (audio.currentTime > 3 || pos <= 0) { audio.currentTime = 0; return; }
+      if (audio.currentTime > 3 || (shuffle && pos <= 0)) { audio.currentTime = 0; return; }
+      if (!shuffle) { load((current - 1 + SONGS.length) % SONGS.length, true); return; }
       pos--;
       load(order[pos], true);
     }
@@ -175,10 +178,19 @@
     };
     audio.onplay = function () { $('mp-play').textContent = 'pause'; };
     audio.onpause = function () { $('mp-play').textContent = 'play'; };
-    audio.onended = next;
+    audio.onended = function () {
+      if (repeat) { audio.currentTime = 0; play(); } else next();
+    };
+    function pick(i) { pos = order.indexOf(i); load(i, true); }
     audio.onerror = function () { setTimeout(next, 1000); }; // skip a missing/broken file
     $('mp-next').onclick = next;
     $('mp-prev').onclick = prev;
+
+    // clicking the song title opens the jukebox (jukebox.html) in the frame
+    $('mp-title').onclick = function () {
+      var url = SITE_ROOT + 'jukebox.html', go = function () { frame.src = url; };
+      if (window.fetch) fetch(url, { cache: 'no-cache' }).then(go, go); else go();
+    };
 
     /* --- time + seek --- */
     function fmt(s) { s = Math.floor(s || 0); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -199,16 +211,19 @@
     if (typeof vol === 'number') $('mp-volume').value = vol;
     audio.volume = $('mp-volume').value / 100;
     var fading = 0;
-    $('mp-volume').oninput = function () {
+    function setVolume(v) {
       cancelAnimationFrame(fading);
-      audio.volume = this.value / 100;
-      store.set('volume', +this.value);
-    };
-    $('mp-mute').onclick = function () {
+      $('mp-volume').value = v;
+      audio.volume = $('mp-volume').value / 100;
+      store.set('volume', +$('mp-volume').value);
+    }
+    $('mp-volume').oninput = function () { setVolume(this.value); };
+    function toggleMute() {
       audio.muted = !audio.muted;
-      this.setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
-      this.classList.toggle('on', audio.muted);
-    };
+      $('mp-mute').setAttribute('aria-pressed', audio.muted ? 'true' : 'false');
+      $('mp-mute').classList.toggle('on', audio.muted);
+    }
+    $('mp-mute').onclick = toggleMute;
     // smoothly bring the volume from 0 up to the slider's level
     function fadeIn(seconds) {
       var target = $('mp-volume').value / 100, t0 = performance.now();
@@ -233,13 +248,15 @@
       })(t0);
     }
 
-    /* --- muffle: off the home page the music sounds like it's in another room --- */
-    var ctx = null, filter = null, muffled = false;
+    /* --- muffle: off the home page the music sounds like it's in another room
+     *     (except at the jukebox, since you're standing right next to it) --- */
+    var ctx = null, filter = null, analyser = null, muffled = false;
     function isHome(href) {
       var path = new URL(href).pathname;
       var root = new URL(SITE_ROOT).pathname;
       return path === root || path === root + 'index.html';
     }
+    function isJukebox(href) { return /\/jukebox(\.html)?$/.test(new URL(href).pathname); }
     function startAudioGraph() {   // must run inside a click, so it happens on the splash
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC || ctx) return;
@@ -248,21 +265,74 @@
       filter.type = 'lowpass';
       filter.Q.value = 0.7;
       filter.frequency.value = muffled ? 500 : 20000;
-      ctx.createMediaElementSource(audio).connect(filter);
+      analyser = ctx.createAnalyser();       // the jukebox's visualizer listens here
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.6;
+      ctx.createMediaElementSource(audio).connect(analyser);
+      analyser.connect(filter);
       filter.connect(ctx.destination);
+    }
+    function setPlace(href) {
+      document.body.classList.toggle('mp-away', !isHome(href));   // style.css hides the controls off the home page
+      setMuffle(!isHome(href) && !isJukebox(href));
+      feedJukebox(isJukebox(href));
     }
     function setMuffle(on) {
       muffled = on;
-      document.body.classList.toggle('mp-away', on);   // style.css hides the controls off the home page
       if (filter) filter.frequency.setTargetAtTime(on ? 500 : 20000, ctx.currentTime, 0.25);
     }
-    setMuffle(!isHome(location.href));
+
+    /* --- jukebox: while its page is open, tell it what's playing, every frame --- */
+    var POINTS = 192, feeding = 0, spectrum = null, samples = null;
+    // what the sound wave looks like right now, plus how much bass, middle and treble there is (0 to 1)
+    function listen() {
+      var out = { wave: [], bass: 0, mid: 0, high: 0 }, i, k;
+      if (!analyser || audio.paused || audio.muted || !audio.volume) return out;
+      if (!spectrum) {
+        spectrum = new Float32Array(analyser.frequencyBinCount);
+        samples = new Float32Array(analyser.fftSize);
+      }
+      analyser.getFloatTimeDomainData(samples);
+      // start where the wave crosses zero going up, so the line doesn't jitter sideways
+      var from = 0, most = samples.length - POINTS * 4;
+      for (i = 1; i < most; i++) if (samples[i - 1] < 0 && samples[i] >= 0) { from = i; break; }
+      for (i = 0; i < POINTS; i++) {
+        for (k = 0, out.wave[i] = 0; k < 4; k++) out.wave[i] += samples[from + i * 4 + k] / 4 / audio.volume;   // same height at any volume
+      }
+      analyser.getFloatFrequencyData(spectrum);
+      var hz = ctx.sampleRate / analyser.fftSize, lift = -20 * Math.log10(audio.volume);
+      var loud = function (a, b, floor) {
+        var top = -200;
+        for (var j = Math.max(1, Math.round(a / hz)); j <= b / hz; j++) top = Math.max(top, spectrum[j]);
+        return Math.min(1, Math.max(0, (top + lift - floor) / 45));
+      };
+      out.bass = loud(40, 160, -65);
+      out.mid = loud(300, 2000, -75);
+      out.high = loud(3000, 8000, -90);
+      return out;
+    }
+    function feedJukebox(on) {
+      cancelAnimationFrame(feeding);
+      if (!on) return;
+      (function tick() {
+        feeding = requestAnimationFrame(tick);
+        var song = SONGS[current] || {};
+        frame.contentWindow.postMessage({
+          sleepyz: 'playing', file: song.file, title: song.title || '',
+          // what you hear right now, which is a hair behind what the player has handed over
+          time: Math.max(0, audio.currentTime - ((ctx && ctx.outputLatency) || 0)),
+          duration: audio.duration || 0, paused: audio.paused,
+          volume: +$('mp-volume').value, muted: audio.muted, shuffle: shuffle, repeat: repeat, sound: listen()
+        }, '*');
+      })();
+    }
+    setPlace(location.href);
 
     /* --- song list --- */
     SONGS.forEach(function (s, i) {
       var li = document.createElement('li');
       li.textContent = s.title;
-      li.onclick = function () { pos = order.indexOf(i); load(i, true); };
+      li.onclick = function () { pick(i); };
       $('mp-list').appendChild(li);
     });
     $('mp-list-toggle').onclick = function () { $('mp-list').hidden = !$('mp-list').hidden; };
@@ -273,10 +343,24 @@
       if (e.data.sleepyz === 'page') {
         document.title = e.data.title;
         try { history.replaceState(null, '', e.data.href); } catch (err) {}
-        setMuffle(!isHome(e.data.href));
+        setPlace(e.data.href);
         if (ducked) duck(false);             // leaving a video brings the music back
       }
       if (e.data.sleepyz === 'pause') audio.pause();
+      if (e.data.sleepyz === 'press') {                  // a button on the jukebox
+        if (e.data.button === 'prev') prev();
+        if (e.data.button === 'next') next();
+        if (e.data.button === 'play') play();
+        if (e.data.button === 'pause') { if (audio.paused) play(); else audio.pause(); }
+        if (e.data.button === 'stop') { audio.pause(); audio.currentTime = 0; }
+        if (e.data.button === 'shuffle') shuffle = !shuffle;
+        if (e.data.button === 'repeat') repeat = !repeat;
+        if (e.data.button === 'seek' && audio.duration) audio.currentTime = e.data.to * audio.duration;
+        if (e.data.button === 'volume') { if (audio.muted) toggleMute(); setVolume(+$('mp-volume').value + e.data.by); }
+        if (e.data.button === 'song') {
+          for (var i = 0; i < SONGS.length; i++) if (SONGS[i].file === e.data.file) { pick(i); break; }
+        }
+      }
       if (e.data.sleepyz === 'duck') duck(!!e.data.on);  // videos page: fade the music out / back in
     });
 
