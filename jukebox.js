@@ -282,9 +282,34 @@
     const c3 = [b[1] / b[0], b[2] / b[0], b[3] / b[0]], hi = Math.max(...c3), lo = Math.min(...c3) * 0.6;
     return c3.map(v => Math.round(Math.max(0, (v - lo) / (hi - lo)) * 215 + 32));
   }
+  // for the visuals: the cover's main colours as they are, biggest first, three at most and clearly different
+  function mainOnes(img) {
+    const N = 48, c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), bins = {};
+    c.width = c.height = N;
+    g.drawImage(img, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data;
+    for (let i = 0; i < d.length; i += 4) {
+      const max = Math.max(d[i], d[i + 1], d[i + 2]), sat = max && (max - Math.min(d[i], d[i + 1], d[i + 2])) / max;
+      if (max < 40) continue;                                 // black has no colour to give
+      const b = bins[[0, 1, 2].map(k => Math.floor(d[i + k] / max * 4.99)).join()] ||= [0, 0, 0, 0], n = 0.25 + sat;   // colour counts for more than grey
+      b[0] += n; for (let k = 0; k < 3; k++) b[k + 1] += d[i + k] / max * n;
+    }
+    // the biggest first, then whatever is both big and unlike the ones already picked
+    const all = Object.values(bins).map(b => [b[0], [b[1] / b[0], b[2] / b[0], b[3] / b[0]]]), most = Math.max(0, ...all.map(b => b[0])), out = [];
+    while (out.length < 3) {
+      let best = null, top = 0;
+      all.forEach(([n, v]) => {
+        const far = Math.min(1, ...out.map(o => Math.hypot(...o.map((x, k) => x - v[k])))), score = far > 0.3 && n > most * 0.06 ? Math.sqrt(n) * far : 0;
+        if (score > top) { top = score; best = v; }
+      });
+      if (!best) break;
+      out.push(best);
+    }
+    return out.map(v => v.map(x => Math.round(x * 255)));
+  }
   function showCover(song) {
     const box = $('cover');
-    const none = () => { if (song.file !== p.file) return; box.textContent = ''; box.className = 'none'; color = GREEN; };
+    const none = () => { if (song.file !== p.file) return; box.textContent = ''; box.className = 'none'; color = GREEN; if (trip) trip.cover(null); };
     if (!song.cover) { none(); return; }
     const img = new Image();
     img.alt = 'cover of ' + song.title;
@@ -292,7 +317,7 @@
       if (song.file !== p.file) return;                       // skipped ahead already
       box.className = '';
       box.replaceChildren(img);
-      try { color = mostUsed(img); } catch (e) { color = GREEN; }
+      try { color = mostUsed(img); if (trip) trip.cover(mainOnes(img)); } catch (e) { color = GREEN; }
     };
     img.onerror = none;
     img.src = 'covers/' + encodeURIComponent(song.cover);
