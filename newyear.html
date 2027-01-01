@@ -10,8 +10,10 @@
 </head>
 <body>
   <!-- "happy new year" on the home page leads here. The year rolls over like a zombies round,
-       with its sound, at midnight on the visitor's own clock. Come in late and it joins partway.
-       See it early: newyear.html?midnight=30 pretends midnight is 30 seconds away. -->
+       with its sound, at midnight on the visitor's own clock. Miss it and it plays once, from the
+       start, the next time you open this page, through January 2nd.
+       See it early: newyear.html?midnight=30 pretends midnight is 30 seconds away, and
+       newyear.html?midnight=-60 pretends you missed it by a minute. -->
   <h1 class="year" id="year"></h1>
   <div class="corner left"><a href="./">back</a></div>
 
@@ -28,18 +30,33 @@
   (function () {
     if (parent === window) return;   // the player opens this page again inside its frame; only run there, or the sound plays twice
     var pretend = parseFloat(new URLSearchParams(location.search).get('midnight'));
-    var now = new Date(), midnight, next;
+    var now = new Date(), midnight;
+    var next = now.getFullYear() + (now.getMonth() === 0 ? 0 : 1);   // in January it already happened
     if (!isNaN(pretend)) {
       midnight = Date.now() + pretend * 1000;
-      next = now.getFullYear() + 1;
     } else {
-      next = now.getFullYear() + (now.getMonth() === 0 ? 0 : 1);   // in January it already happened
       midnight = new Date(next, 0, 1).getTime();
     }
+    var ctx = null, vol = null, source = null, sound = null, loading = false, playing = false, ducked = false;
     var LENGTH = 24.6, p = document.getElementById('year');
 
+    // Which year's rollover this browser has watched. Only counts if the page was really on screen.
+    var seen = false, waiting = 0;   // waiting = a replay is about to start, since when
+    try { seen = isNaN(pretend) && localStorage.getItem('newyear-seen') === String(next); } catch (e) {}
+    function missed() {
+      var late = Date.now() - midnight;
+      return !seen && late > 0 && (!isNaN(pretend) || new Date() < new Date(next, 0, 3));
+    }
+    function saw() {
+      seen = true;
+      if (isNaN(pretend)) try { localStorage.setItem('newyear-seen', String(next)); } catch (e) {}
+    }
+
     // seconds into the video, going by the visitor's clock (below 0 = not yet)
-    function at() { return (Date.now() - midnight) / 1000 + YEAR_HIT; }
+    function at() {
+      if (waiting) return 0;
+      return (Date.now() - midnight) / 1000 + YEAR_HIT;
+    }
     function clamp(n) { return Math.max(0, Math.min(1, n)); }
 
     function look(t) {
@@ -51,14 +68,30 @@
       p.style.color = 'rgb(255,' + c + ',' + c + ')';
       p.style.opacity = show;
     }
+    // this only runs while the page is on screen, so a hidden tab never counts as having seen it
     (function draw() {
       var t = at();
-      look(t);
-      if (t < LENGTH) requestAnimationFrame(draw);
+      if (!seen && !waiting && !splash()) {
+        if (t > 12.5 && t < YEAR_HIT) saw();                       // the new year is blinking in
+        else if (t >= YEAR_HIT && missed()) {                      // too late: get ready to replay
+          waiting = Date.now();
+          playing = false;
+          if (source) { source.stop(); source = null; }
+        }
+      }
+      if (waiting && ready()) { waiting = 0; midnight = Date.now() + YEAR_HIT * 1000; }
+      t = at();
+      look(splash() && t >= YEAR_HIT && missed() ? 0 : t);          // don't give it away behind "click to enter"
+      if (t < LENGTH || !seen && missed()) requestAnimationFrame(draw);
     })();
 
     /* the sound */
-    var ctx = null, vol = null, sound = null, loading = false, playing = false, ducked = false;
+    // A replay starts once they're past "click to enter" and the sound is loaded. No sound after 12 seconds: go without.
+    function splash() { try { return !!parent.document.getElementById('mp-splash'); } catch (e) { return false; } }
+    function ready() {
+      if (splash() || document.hidden) { waiting = Date.now(); return false; }
+      return sound && ctx.state === 'running' || Date.now() - waiting > 12000;
+    }
     function volume() {   // follows the player's own volume and mute
       try {
         var slider = parent.document.getElementById('mp-volume'), music = parent.sleepyzAudio;
@@ -72,7 +105,7 @@
     }
     var timer = setInterval(function () {
       var t = at();
-      if (t >= LENGTH) { duck(false); clearInterval(timer); return; }
+      if (t >= LENGTH) { duck(false); if (seen || !missed()) clearInterval(timer); return; }
       if (t < -240) return;
       if (!sound && !loading) {
         loading = true;
@@ -87,11 +120,11 @@
       if (!sound) return;
       // no sound until they've clicked "click to enter"; it picks up wherever the clock is by then
       if (ctx.state !== 'running') { ctx.resume().catch(function () {}); return; }
-      if (!playing && t > -60) {
+      if (!playing && !waiting && t > -60) {
         playing = true;
         vol = ctx.createGain();
         vol.connect(ctx.destination);
-        var s = ctx.createBufferSource();
+        var s = source = ctx.createBufferSource();
         s.buffer = sound;
         s.connect(vol);
         t = at();
