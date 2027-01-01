@@ -365,23 +365,25 @@
   }
 
   /* ---------- the thing on the right ---------- */
+  // The firework goes off at midnight on new years. Miss it and it waits here through January 2nd, then goes off
+  // once when you come by. ?holiday=newyears&date=1-1 shows that part as often as you like.
+  let launched = false, waited = 0, wasHere = false;
+  const year = String(new Date().getFullYear() + (new Date().getMonth() === 11 ? 1 : 0));
+  function sawLaunch() {
+    if (launched || calm) return true;
+    try { return !ask.has('date') && localStorage.getItem('firework-seen') === year; } catch (e) { return false; }
+  }
   function propName() {
     const holiday = document.documentElement.getAttribute('data-holiday'), now = new Date();
     const date = (ask.get('date') || now.getMonth() + 1 + '-' + now.getDate()).split('-').map(Number);
     if (holiday === 'christmas') return date[0] === 12 && date[1] === 25 ? 'tree-presents' : 'tree';
     if (holiday === 'halloween') return 'pumpkin';
-    if (holiday === 'newyears') return date[0] === 1 ? '' : 'firework';   // gone once it's midnight
+    if (holiday === 'newyears') return date[0] === 1 && sawLaunch() ? '' : 'firework';
     return 'jukebox';
   }
   let prop = null;
   function showProp() {
     const name = propName(), img = $('prop');
-    if (prop === 'firework' && name === '' && !calm) {        // you were here at midnight: off it goes
-      prop = name;
-      img.animate([{ transform: 'none' }, { transform: 'translateY(12px)', offset: 0.25 }, { transform: 'translateY(-2200px)' }], { duration: 2200, easing: 'ease-in' })
-        .onfinish = () => { img.hidden = true; };
-      return;
-    }
     if (name !== prop) {
       prop = name;
       img.hidden = !name;
@@ -389,7 +391,22 @@
     }
     if (name) place(img, look.prop[name]);
   }
-  setInterval(() => { if (propName() !== prop) showProp(); }, 1000);
+  function launch() {
+    launched = true;
+    prop = '';
+    if (!ask.has('date')) try { localStorage.setItem('firework-seen', year); } catch (e) { /* private window: it just goes off again next time */ }
+    const img = $('prop');
+    img.animate([{ transform: 'none' }, { transform: 'translateY(12px)', offset: 0.25 }, { transform: 'translateY(-2200px)' }], { duration: 2200, easing: 'ease-in' })
+      .onfinish = () => { img.hidden = true; };
+  }
+  function splash() { try { return !!parent.document.getElementById('mp-splash'); } catch (e) { return false; } }
+  setInterval(() => {
+    if (propName() !== prop) showProp();
+    if (prop !== 'firework') return;
+    if ((ask.get('date') || new Date().getMonth() + 1 + '-').split('-')[0] !== '1') { wasHere = true; return; }   // not midnight yet
+    if (document.hidden || splash()) return;                  // nobody's looking, so it keeps waiting
+    if (wasHere || ++waited > 2) launch();                    // here at midnight: right away. Late: after a look at it
+  }, 1000);
 
   /* ---------- which beat are we on ---------- */
   // Uses the measured beats when there are any, otherwise counts from the song's bpm.
